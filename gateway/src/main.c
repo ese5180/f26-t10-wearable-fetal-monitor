@@ -39,7 +39,14 @@ static uint8_t notify_func(struct bt_conn *conn,
 		return BT_GATT_ITER_STOP;
 	}
 
-	printk("[NOTIFICATION] data %p length %u\n", data, length);
+	const uint8_t *hrm = data;
+
+	/* Flags bit 0 clear: heart rate is a uint8 in the next byte */
+	if (length >= 2 && !(hrm[0] & 0x01)) {
+		printk("[NOTIFICATION] HR %u bpm (flags 0x%02x)\n", hrm[1], hrm[0]);
+	} else {
+		printk("[NOTIFICATION] length %u\n", length);
+	}
 
 	total_rx_count++;
 
@@ -105,8 +112,6 @@ static bool eir_found(struct bt_data *data, void *user_data)
 	bt_addr_le_t *addr = user_data;
 	int i;
 
-	printk("[AD]: %u data_len %u\n", data->type, data->data_len);
-
 	switch (data->type) {
 	case BT_DATA_UUID16_SOME:
 	case BT_DATA_UUID16_ALL:
@@ -164,9 +169,6 @@ static bool eir_found(struct bt_data *data, void *user_data)
 static void device_found(const bt_addr_le_t *addr, int8_t rssi, uint8_t type,
 			 struct net_buf_simple *ad)
 {
-	printk("[DEVICE]: %s, AD evt type %u, AD data len %u, RSSI %i\n",
-	       bt_addr_le_str(addr), type, ad->len, rssi);
-
 	/* We're only interested in legacy connectable events or
 	 * possible extended advertising that are connectable.
 	 */
@@ -213,7 +215,8 @@ static void connected(struct bt_conn *conn, uint8_t conn_err)
 	if (conn_err) {
 		printk("Failed to connect to %s (%u)\n", bt_conn_dst_str(conn), conn_err);
 
-		bt_conn_drop(&default_conn);
+		bt_conn_unref(default_conn);
+		default_conn = NULL;
 
 		start_scan();
 		return;
@@ -248,7 +251,8 @@ static void disconnected(struct bt_conn *conn, uint8_t reason)
 		return;
 	}
 
-	bt_conn_drop(&default_conn);
+	bt_conn_unref(default_conn);
+	default_conn = NULL;
 
 	start_scan();
 }

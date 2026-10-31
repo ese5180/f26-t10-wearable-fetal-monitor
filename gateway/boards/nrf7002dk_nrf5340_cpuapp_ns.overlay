@@ -1,0 +1,75 @@
+/*
+ * Gateway memory layout (TF-M + MCUboot, DTS-based partitioning).
+ * Must match sysbuild/mcuboot.overlay.
+ *
+ * Internal flash (1 MB):
+ *   0x00000 mcuboot                       64 KB  (board default)
+ *   0x10000 slot0                        896 KB
+ *     0x10000 TF-M (secure)              160 KB  (~114 KB used)
+ *     0x38000 app (non-secure)           736 KB
+ *   0xf0000 tfm_ps/its/otp, storage       64 KB  (board default)
+ *
+ * External mx25r64 (8 MB):
+ *   0x00000 slot1 (update staging)       896 KB
+ *
+ * Secure/non-secure boundaries must be multiples of
+ * CONFIG_NRF_TRUSTZONE_FLASH_REGION_SIZE (16 KB) and
+ * CONFIG_NRF_TRUSTZONE_RAM_REGION_SIZE (8 KB).
+ */
+
+/delete-node/ &slot0_partition;
+/delete-node/ &slot1_partition;
+
+&flash0 {
+	partitions {
+		slot0_partition: partition@10000 {
+			compatible = "zephyr,mapped-partition";
+			label = "image-0";
+			reg = <0x10000 0xe0000>;
+			ranges = <0x0 0x10000 0xe0000>;
+			#address-cells = <1>;
+			#size-cells = <1>;
+
+			slot0_s_partition: partition@0 {
+				compatible = "zephyr,mapped-partition";
+				label = "image-0-secure";
+				reg = <0x0 0x28000>;
+			};
+
+			slot0_ns_partition: partition@28000 {
+				compatible = "zephyr,mapped-partition";
+				label = "image-0-nonsecure";
+				reg = <0x28000 0xb8000>;
+			};
+		};
+	};
+};
+
+&mx25r64 {
+	status = "okay";
+
+	partitions {
+		compatible = "fixed-partitions";
+		#address-cells = <1>;
+		#size-cells = <1>;
+
+		slot1_partition: partition@0 {
+			label = "image-1";
+			reg = <0x0 0xe0000>;
+		};
+	};
+};
+
+/* RAM: TF-M 64 KB (~49 KB used), app 384 KB, IPC shared 64 KB (board default) */
+&sram0_s {
+	reg = <0x0 0x10000>;
+};
+
+&sram0_ns {
+	reg = <0x10000 0x70000>;
+	ranges = <0x0 0x10000 0x70000>;
+};
+
+&sram0_ns_app {
+	reg = <0x0 0x60000>;
+};
