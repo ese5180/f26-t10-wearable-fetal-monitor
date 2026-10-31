@@ -11,7 +11,7 @@
 | Praise Ndlovu     | praisen@engineering.upenn.edu  |
 | Anjali Jathavedam | apjath@engineering.upenn.edu   |
 
-**GitHub Repository URL: https://github.com/ese5180/sonic_squad** 
+**GitHub Repository URL: https://github.com/ese5180/sonic_squad**
 
 ## Concept Development
 
@@ -190,3 +190,42 @@ SRS 05 – The device should support roaming between multiple gateways, ensuring
 SRS 06 – The gateway shall forward data when it receives it from connected wearables to AWS IoT Core
 
 SRS 07 – A web application will display detailed data sent from each wearable using an AWS backend
+
+## Wireless Demo & Secure Firmware Updates
+
+### Firmware Security Implementation
+
+(3.5.1)
+- two-stage FOTA system where nRF7002 DK acts as gateway and XIAO nRF52840 devices are the wearable endpoints
+![alt text](image-4.png)
+
+![alt text](image-3.png)
+
+Gateway FOTA: nRF7002 DK downloads its own signed fw image over Wi-Fi, stores it in its secondary slot, and uses MCUboot to install update
+
+Wearable FOTA: gateway downloads signed fw image intended for XIAO devices over Wi-Fi, then distributes it to each XIAO over BLE. Each XIAO stores the image in its own secondary slot and uses its own MCUboot instance to verify and install it
+
+nRF7002 DK memory layout:
+![alt text](image-1.png)
+- external flash partition: Gateway MCUboot secondary slot (1 MB), XIAO signed fw staging (1 MB), additional image storage / future updates (2 MB), remaining flash (4 MB)
+
+|   | nRF7002 DK (gateway) | XIAO nRF52840 (wearable)
+| ------------ | ------------ | ------------ |
+| Internal application flash    | 1 MB | 1 MB |
+| External flash      | 8 MB onboard | 2 MB onboard |
+| Proposed bootloader allocation     | 64 KB  | 48 KB |
+| Application code size | 896 KB max (prob less due to nRF5340 network-core fw, settings, and other partitions) | 448 KB max |
+| Wireless FOTA | WiFi | BLE |
+| Bootloader | MCUboot | MCUboot |
+
+nRF7002 DK:
+![alt text](image-2.png)
+
+XIAO:
+| Internal flash partition  | Proposed Size |
+| ------------ | ------------ |
+| MCUboot | 48 KB |
+| Primary application | 448 KB |
+| Secondary application | 448 KB |
+| Reserved/metadata | 80 KB |
+| Total | 1024 KB |
