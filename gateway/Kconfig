@@ -1,0 +1,7 @@
+# Report the plain VERSION (e.g. "0.1.1") to nRF Cloud instead of Memfault's
+# default "0.1.1+0", so nRF Cloud release names are just the version number.
+# Must come before Kconfig.zephyr so this default takes precedence.
+config MEMFAULT_NCS_FW_VERSION
+	default "$(APPVERSION)"
+
+source "Kconfig.zephyr"

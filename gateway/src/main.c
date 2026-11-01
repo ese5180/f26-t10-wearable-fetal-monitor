@@ -24,6 +24,8 @@
 #include <zephyr/net/conn_mgr_monitor.h>
 #include <memfault/metrics/metrics.h>
 #include <memfault/ports/zephyr/http.h>
+#include <zephyr/dfu/mcuboot.h>
+#include <app_version.h>
 
 static void start_scan(void);
 
@@ -276,8 +278,27 @@ static struct net_mgmt_event_callback l4_cb;
  */
 static void memfault_upload_work_fn(struct k_work *work)
 {
+	int err;
+
 	memfault_metrics_heartbeat_debug_trigger();
-	memfault_zephyr_port_post_data();
+	err = memfault_zephyr_port_post_data();
+	if (err) {
+		printk("nRF Cloud upload failed (err %d)\n", err);
+	}
+
+	/* After a FOTA update MCUboot runs the new image in test mode. Mark it as
+	 * working only once it has reached nRF Cloud, so an image that can't get
+	 * back online (and so could never be updated again) is reverted on the
+	 * next reset.
+	 */
+	if (!err && !boot_is_img_confirmed()) {
+		err = boot_write_img_confirmed();
+		if (err) {
+			printk("Image confirm failed (err %d)\n", err);
+		} else {
+			printk("Image confirmed\n");
+		}
+	}
 }
 
 static K_WORK_DEFINE(memfault_upload_work, memfault_upload_work_fn);
@@ -321,6 +342,9 @@ static int start_wifi(void)
 int main(void)
 {
 	int err;
+
+	printk("Gateway v%s\n", APP_VERSION_STRING);
+
 	err = bt_enable(NULL);
 
 	if (err) {
