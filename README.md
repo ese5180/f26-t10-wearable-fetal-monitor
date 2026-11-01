@@ -191,41 +191,170 @@ SRS 06 – The gateway shall forward data when it receives it from connected wea
 
 SRS 07 – A web application will display detailed data sent from each wearable using an AWS backend
 
+
 ## Wireless Demo & Secure Firmware Updates
 
 ### Firmware Security Implementation
 
-(3.5.1)
-- two-stage FOTA system where nRF7002 DK acts as gateway and XIAO nRF52840 devices are the wearable endpoints
-![alt text](image-4.png)
+**(3.5.1) Two-stage firmware update architecture**
 
-![alt text](image-3.png)
+The system uses an nRF7002 DK (nRF5340 application processor with nRF7002 Wi-Fi) as its gateway and XIAO nRF52840 devices as wearable endpoints. The intended architecture supports two update paths:
 
-Gateway FOTA: nRF7002 DK downloads its own signed fw image over Wi-Fi, stores it in its secondary slot, and uses MCUboot to install update
+1. The gateway updating its own firmware over Wi-Fi.
+2. The gateway relaying a wearable firmware image over BLE.
 
-Wearable FOTA: gateway downloads signed fw image intended for XIAO devices over Wi-Fi, then distributes it to each XIAO over BLE. Each XIAO stores the image in its own secondary slot and uses its own MCUboot instance to verify and install it
+```mermaid
+flowchart TD
+    C["nRF Cloud / Memfault release management"]
+    G["nRF7002 DK Gateway"]
+    S["External SPI Flash: MCUboot secondary slot (896 KiB)"]
+    B["MCUboot verifies signed image and installs update"]
+    P["Internal primary image: TF-M + Gateway application"]
+    K["Confirm test image after cloud reconnection"]
+    X["XIAO nRF52840 Wearable"]
+    Y["Proposed BLE DFU and MCUboot verification"]
 
-nRF7002 DK memory layout:
-![alt text](image-1.png)
-- external flash partition: Gateway MCUboot secondary slot (1 MB), XIAO signed fw staging (1 MB), additional image storage / future updates (2 MB), remaining flash (4 MB)
+    C -->|"HTTPS over Wi-Fi"| G
+    G -->|"Gateway FOTA: configured"| S
+    S --> B
+    B --> P
+    P --> K
+    G -.->|"Wearable FOTA: proposed"| X
+    X -.-> Y
+```
 
-|   | nRF7002 DK (gateway) | XIAO nRF52840 (wearable)
-| ------------ | ------------ | ------------ |
-| Internal application flash    | 1 MB | 1 MB |
-| External flash      | 8 MB onboard | 2 MB onboard |
-| Proposed bootloader allocation     | 64 KB  | 48 KB |
-| Application code size | 896 KB max (prob less due to nRF5340 network-core fw, settings, and other partitions) | 448 KB max |
-| Wireless FOTA | WiFi | BLE |
-| Bootloader | MCUboot | MCUboot |
+**Gateway FOTA:**
 
-nRF7002 DK:
-![alt text](image-2.png)
+The gateway identifies itself with application version `0.1.1`, defined in `gateway/VERSION`. It connects to Wi-Fi and uses nRF Cloud powered by Memfault for release management.
 
-XIAO:
-| Internal flash partition  | Proposed Size |
-| ------------ | ------------ |
-| MCUboot | 48 KB |
-| Primary application | 448 KB |
-| Secondary application | 448 KB |
-| Reserved/metadata | 80 KB |
-| Total | 1024 KB |
+The firmware enables the Memfault FOTA backend, image manager, and MCUboot. The release check can be requested using the `mflt get_latest_release` shell command.
+
+A gateway firmware update is designed to follow these steps:
+
+1. Connect to Wi-Fi and check for a new firmware release.
+2. Download the firmware image to the external-flash secondary slot.
+3. Verify the signed image using MCUboot and an ECDSA P-256 signing key.
+4. Install the updated firmware during reboot.
+5. Confirm the test image following a successful Memfault upload after network reconnection.
+
+The image confirmation mechanism provides a rollback safeguard if the updated firmware cannot complete the required confirmation process.
+
+**Wearable FOTA:**
+
+The next stage is to extend the firmware-update architecture to the XIAO nRF52840 wearable devices.
+
+The gateway would download a signed wearable firmware image over Wi-Fi, stage the image, and distribute it to each wearable over BLE.
+
+Each XIAO would receive the firmware image, store it in a secondary partition, and use MCUboot to verify and install the update.
+
+#### Memory and Firmware Comparison
+
+| Property | nRF7002 DK Gateway | XIAO nRF52840 Wearable |
+|---|---|---|
+| Internal application-core flash | 1 MiB | 1 MiB |
+| External flash | 8 MiB MX25R64 | 2 MiB onboard |
+| MCUboot | Configured, 64 KiB boot partition | Proposed |
+| Primary firmware image | 896 KiB combined TF-M + nonsecure application slot | 448 KiB |
+| Nonsecure application partition | 768 KiB | Not defined |
+| Secondary firmware image | 896 KiB external flash | 448 KiB |
+| Wireless FOTA | Wi-Fi / HTTPS | BLE DFU |
+| Firmware signing | ECDSA P-256 | Not yet configured |
+| Implementation status | Gateway FOTA configured | Wearable FOTA planned |
+
+#### nRF7002 DK Internal Flash Layout
+
+The nRF5340 application core contains 1 MiB of internal flash.
+
+The committed firmware configuration allocates this flash between MCUboot, the TF-M secure firmware, the nonsecure gateway application, and secure storage.
+
+```mermaid
+flowchart TB
+    A["0x00000 - 0x0FFFF<br/>MCUboot<br/>64 KiB"]
+    B["0x10000 - 0x2FFFF<br/>TF-M Secure Image<br/>128 KiB"]
+    C["0x30000 - 0xEFFFF<br/>Nonsecure Gateway Application<br/>768 KiB"]
+    D["0xF0000 - 0xFFFFF<br/>Secure Storage / Metadata<br/>64 KiB"]
+
+    A --> B
+    B --> C
+    C --> D
+```
+
+| Internal flash partition | Address range | Size |
+|---|---|---:|
+| MCUboot | `0x00000 - 0x0FFFF` | 64 KiB |
+| TF-M secure image | `0x10000 - 0x2FFFF` | 128 KiB |
+| Nonsecure gateway application | `0x30000 - 0xEFFFF` | 768 KiB |
+| Secure storage / metadata | `0xF0000 - 0xFFFFF` | 64 KiB |
+| **Total** | | **1,024 KiB** |
+
+The combined primary firmware image slot occupies 896 KiB, consisting of the 128 KiB secure image region and the 768 KiB nonsecure application partition.
+
+The actual usable application binary size is smaller because of image headers, trailers, and other build constraints.
+
+The nRF5340 network core has its own separate flash memory. Therefore, the Bluetooth controller firmware does not consume the application core's 1 MiB flash allocation.
+
+#### nRF7002 DK External Flash Layout
+
+The nRF7002 DK includes an 8 MiB MX25R64 external SPI flash device.
+
+The current firmware defines an 896 KiB MCUboot secondary image slot. The remaining external flash is not allocated to application-specific partitions in the committed device-tree configuration.
+
+```mermaid
+flowchart TB
+    A["0x000000 - 0x0DFFFF<br/>MCUboot Secondary Image Slot<br/>896 KiB"]
+    B["0x0E0000 - 0x7FFFFF<br/>Unallocated External Flash<br/>7,296 KiB"]
+
+    A --> B
+```
+
+| External flash partition | Address range | Size |
+|---|---|---:|
+| MCUboot secondary image | `0x000000 - 0x0DFFFF` | 896 KiB |
+| Unallocated external flash | `0x0E0000 - 0x7FFFFF` | 7,296 KiB |
+| **Total** | | **8,192 KiB** |
+
+The secondary slot is defined in:
+
+- `gateway/boards/nrf7002dk_nrf5340_cpuapp_ns.overlay`
+- `gateway/sysbuild/mcuboot.overlay`
+
+A dedicated wearable-image staging partition may be added in a future firmware revision.
+
+#### XIAO nRF52840 Memory Layout
+
+The XIAO nRF52840 contains 1 MiB of internal flash and 2 MiB of onboard external flash.
+
+The following layout represents the initial design proposal for wearable firmware updates.
+
+| Proposed internal flash partition | Size |
+|---|---:|
+| MCUboot | 48 KiB |
+| Primary application | 448 KiB |
+| Secondary application | 448 KiB |
+| Reserved / metadata | 80 KiB |
+| **Total** | **1,024 KiB** |
+
+```mermaid
+flowchart TB
+    A["MCUboot<br/>48 KiB - Proposed"]
+    B["Primary Application<br/>448 KiB - Proposed"]
+    C["Secondary Application<br/>448 KiB - Proposed"]
+    D["Reserved / Metadata<br/>80 KiB - Proposed"]
+
+    A --> B
+    B --> C
+    C --> D
+```
+
+#### Firmware Update Security
+
+The intended firmware-update architecture incorporates several security mechanisms:
+
+1. **Signed firmware images:** MCUboot verifies firmware authenticity before installation.
+2. **Secure bootloader:** MCUboot controls installation of updated firmware images.
+3. **Secondary image storage:** New firmware is staged separately from the currently running application.
+4. **Firmware confirmation and rollback:** The gateway confirms a test image after successfully reconnecting and uploading to Memfault.
+5. **Version management:** Gateway firmware releases are identified using application version information.
+
+The gateway implements the configuration required for these mechanisms, while equivalent protections for the XIAO wearable devices remain future work.
+
