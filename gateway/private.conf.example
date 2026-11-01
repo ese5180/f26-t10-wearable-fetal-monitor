@@ -1,0 +1,11 @@
+# Copy to private.conf (git-ignored) and fill in. Loaded automatically by CMakeLists.txt.
+#   cp private.conf.example private.conf
+# Do a pristine build after creating or editing private.conf.
+
+# Wi-Fi network the gateway joins at boot (WPA2/WPA3 personal; eduroam/AirPennNet
+# won't work). More networks can be added at runtime with "wifi cred add".
+CONFIG_WIFI_CREDENTIALS_STATIC_SSID="your-ssid"
+CONFIG_WIFI_CREDENTIALS_STATIC_PASSWORD="your-password"
+
+# nRF Cloud project key: ask a teammate, or copy it from the project's settings in nRF Cloud
+CONFIG_MEMFAULT_NCS_PROJECT_KEY="your-nrf-cloud-project-key"

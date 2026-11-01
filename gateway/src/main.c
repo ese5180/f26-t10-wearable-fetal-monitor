@@ -19,6 +19,12 @@
 #include <zephyr/bluetooth/gatt.h>
 #include <zephyr/sys/byteorder.h>
 
+#include <zephyr/net/net_mgmt.h>
+#include <zephyr/net/conn_mgr_connectivity.h>
+#include <zephyr/net/conn_mgr_monitor.h>
+#include <memfault/metrics/metrics.h>
+#include <memfault/ports/zephyr/http.h>
+
 static void start_scan(void);
 
 static struct bt_conn *default_conn;
@@ -262,6 +268,56 @@ BT_CONN_CB_DEFINE(conn_callbacks) = {
 	.disconnected = disconnected,
 };
 
+static struct net_mgmt_event_callback l4_cb;
+
+/* Upload anything Memfault has collected as soon as we're online, instead of
+ * waiting for the periodic upload. Runs on the system workqueue because the
+ * HTTP post blocks.
+ */
+static void memfault_upload_work_fn(struct k_work *work)
+{
+	memfault_metrics_heartbeat_debug_trigger();
+	memfault_zephyr_port_post_data();
+}
+
+static K_WORK_DEFINE(memfault_upload_work, memfault_upload_work_fn);
+
+static void l4_event_handler(struct net_mgmt_event_callback *cb, uint64_t event,
+			     struct net_if *iface)
+{
+	if (event == NET_EVENT_L4_CONNECTED) {
+		printk("Network connected\n");
+		k_work_submit(&memfault_upload_work);
+	} else if (event == NET_EVENT_L4_DISCONNECTED) {
+		printk("Network disconnected\n");
+	}
+}
+
+static int start_wifi(void)
+{
+	int err;
+
+	net_mgmt_init_event_callback(&l4_cb, l4_event_handler,
+				     NET_EVENT_L4_CONNECTED | NET_EVENT_L4_DISCONNECTED);
+	net_mgmt_add_event_callback(&l4_cb);
+
+	err = conn_mgr_all_if_up(true);
+	if (err) {
+		printk("Network interface up failed (err %d)\n", err);
+		return err;
+	}
+
+	/* Connects using the stored Wi-Fi credentials */
+	err = conn_mgr_all_if_connect(true);
+	if (err) {
+		printk("Wi-Fi connect failed (err %d)\n", err);
+		return err;
+	}
+
+	printk("Wi-Fi connecting\n");
+	return 0;
+}
+
 int main(void)
 {
 	int err;
@@ -275,5 +331,7 @@ int main(void)
 	printk("Bluetooth initialized\n");
 
 	start_scan();
+
+	start_wifi();
 	return 0;
 }

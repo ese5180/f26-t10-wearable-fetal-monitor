@@ -5,8 +5,8 @@
  * Internal flash (1 MB):
  *   0x00000 mcuboot                       64 KB  (board default)
  *   0x10000 slot0                        896 KB
- *     0x10000 TF-M (secure)              160 KB  (~114 KB used)
- *     0x38000 app (non-secure)           736 KB
+ *     0x10000 TF-M (secure)              128 KB  (~114 KB used, small profile)
+ *     0x30000 app (non-secure)           768 KB
  *   0xf0000 tfm_ps/its/otp, storage       64 KB  (board default)
  *
  * External mx25r64 (8 MB):
@@ -33,13 +33,13 @@
 			slot0_s_partition: partition@0 {
 				compatible = "zephyr,mapped-partition";
 				label = "image-0-secure";
-				reg = <0x0 0x28000>;
+				reg = <0x0 0x20000>;
 			};
 
-			slot0_ns_partition: partition@28000 {
+			slot0_ns_partition: partition@20000 {
 				compatible = "zephyr,mapped-partition";
 				label = "image-0-nonsecure";
-				reg = <0x28000 0xb8000>;
+				reg = <0x20000 0xc0000>;
 			};
 		};
 	};
@@ -60,16 +60,16 @@
 	};
 };
 
-/* RAM: TF-M 64 KB (~49 KB used), app 384 KB, IPC shared 64 KB (board default) */
+/* RAM: TF-M 48 KB (~37 KB used, small profile), app 400 KB, IPC shared 64 KB (board default) */
 &sram0_s {
-	reg = <0x0 0x10000>;
+	reg = <0x0 0xc000>;
 };
 
 &sram0_ns {
-	reg = <0x10000 0x70000>;
-	ranges = <0x0 0x10000 0x70000>;
+	reg = <0xc000 0x74000>;
+	ranges = <0x0 0xc000 0x74000>;
 };
 
 &sram0_ns_app {
-	reg = <0x0 0x60000>;
+	reg = <0x0 0x64000>;
 };
