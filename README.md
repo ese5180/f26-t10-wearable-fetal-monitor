@@ -358,3 +358,103 @@ The intended firmware-update architecture incorporates several security mechanis
 
 The gateway implements the configuration required for these mechanisms, while equivalent protections for the XIAO wearable devices remain future work.
 
+
+#### Concept Refinement
+
+(3.8.1) Update your concept as needed in the following sections (if no changes, paste your prior work):
+
+* Description
+We are creating an ultrasound wearable gateway that can be integrated into existing clinical technology ecosystems.
+
+* Product Function
+We are creating an ultrasound wearable that continuously monitors fetal and placental status in high-risk pregnancy patients, transmitting data securely over BLE to a gateway and then to the cloud for clinician review. The device uses a modified ultrasound doppler sensor connected to a low-power microcontroller (XIAO nRF52840), allowing it to run for at least 8 hours while worn like a patch. This enables continuous, non-invasive fetal monitoring that can increase ultrasound accessibility for patients while in the hospital. 
+  
+* Target Market & Demographics
+**Who will be using your product?**
+
+* Pregnant patients with high-risk pregnancies and the clinicians caring for them
+  * Maternal-fetal medicine physicians, OB/GYNs, nurses, sonographers
+* Patient will wear the device, while clinicians could use the monitoring data to evaluate fetal and placental status
+
+**Who will be purchasing the product?**
+
+* B2B
+* Hospitals, health systems, maternal-fetal medicine clinics, etc.
+* Eventually could be prescribed for home monitoring, with health systems or insurers paying for the device/monitoring services
+
+**Where would it be deployed?**
+
+* Start in the United States, initially in hospitals and high-risk pregnancy/MFM clinics
+* Second stage: at-home monitoring for patients who need frequent surveillance but don’t need hospitalization
+* Deployment pathway: hospital/MFM clinic -> hospital-supervised outpatient monitoring -> remote/home monitoring
+
+**How large is the market?**
+
+* [https://www.thebusinessresearchcompany.com/report/wearable-ultrasound-patches-market-report](https://www.thebusinessresearchcompany.com/report/wearable-ultrasound-patches-market-report)
+* September 2026 market report: estimates global wearable ultrasound patch market at about $800 million and $1.93 billion by 2030
+* [https://www.fortunebusinessinsights.com/wearable-ultrasound-devices-market-115681](https://www.fortunebusinessinsights.com/wearable-ultrasound-devices-market-115681)
+* Broader: ultrasound wearable devices (not just patches)
+  * 2026 global market: $2.31 billion with North America accounting for 38.26% of the market in 2025
+* TAM: $0.9–2.3B global wearable-ultrasound market in 2026, depending on market definition
+* Initial SAM: U.S. maternal/fetal monitoring applications within hospitals and high-risk pregnancy care
+
+**How much do we expect to capture?**
+
+* Hospitals using system x systems/hospital x hardware price x recurring monitoring/software revenue
+* Patch? Reusable reader + disposable patch? Hardware + subscription model?
+
+**What competitors are already in the space?**
+
+* [Sonus Microsystems](https://www.sonusmicrosystems.com/): AI-powered wearable ultrasound patch, initially emphasizing cardiac monitoring
+
+  * [Announced in July 2026](https://www.sonusmicrosystems.com/post/sonus-microsystems-autonomous-ultrasound-ai-platform-selected-for-major-arpa-h-maternal-health-awar): autonomous ultrasound AI **	**platform had been selected for ARPA-H maternal-health project involving placental assessment and fetal hypoxia
+  * [September 2026](https://www.sonusmicrosystems.com/post/sonus-microsystems-and-medtronic-partner-to-advance-ai-powered-maternal-health-monitoring): announced a partnership with Medtronic to evaluate its wearable ultrasound technology in pregnant women at risk of early-onset preeclampsia
+    * Focused on maternal cardiac and hemodynamic monitoring
+  * Novel polymer-MEMS ultrasound transducer technology ([polyCMUTs](https://www.sonusmicrosystems.com/technology))
+* There are other fetal monitoring competitors
+* [Philips Avalon fetal monitoring](https://www.usa.philips.com/healthcare/brand/fetal-monitors): wireless fetal and maternal monitoring using ECG/EMG
+* [GE Healthcare Novii++](https://www.gehealthcare.com/en-us/products/maternal-infant-care/fetal-monitors/novii-wireless-patch-system): wireless adhesive fetal-monitoring system
+* Measures fetal heart rate, maternal heart rate, uterine activity
+* [UPatch research](https://www.nature.com/articles/s41587-026-03140-1): demonstrated wearable ultrasound measurements in pregnancy and autonomous blood-vessel tracking
+
+**How do we differentiate ourselves from our competitors?**
+
+* Existing fetal monitors: fetal HR, maternal HR, contractions
+  * Sonic: Fetal HR + doppler blood-flow info + potential fetal/placental hemodynamic information
+* How we differentiate from Sonus
+* [Sonus](https://www.sonusmicrosystems.com/): AI-powered wearable echocardiography platform for cardiac monitoring. Patient applies the patch, ultrasound data goes to the cloud, AI extracts cardiac parameters, and information goes to the physician
+* Just entered maternal health
+* July 2026 ARPA-H: specifically involves placental health and identifying pregnancies at risk of fetal hypoxia
+* Fundamental innovation: proprietary polymer MEMS/polyCMUT ultrasound array
+* Building customizable flexible ultrasound transducers that can be applied to different clinical problems
+* Sonic:
+* Fetal-monitoring system
+* Product designed around a specific workflow
+* High-risk pregnancy -> continuous fetal/placental surveillance -> clinical monitoring -> hospital -> outpatient -> home
+* Sonus building the ultrasound platform, Sonic builds the fetal-monitoring solution
+
+  
+* Stakeholders  
+* System-level Diagrams  
+* Security Requirements  
+* Hardware Requirements  
+* Software Requirements
+
+### Power Budget
+
+(3.8.2) Create a rough power budget for your end device.
+
+### Hardware BOM
+
+(3.8.3) Create a detailed Bill of Materials for the physical elements of your product.
+
+### Software BOM
+
+(3.8.4) Estimate the **software costs of operation** in your product. 
+
+### Financial Model
+
+(3.8.5) Complete your product’s financial model, including a pricing strategy and sale price.
+
+
+
