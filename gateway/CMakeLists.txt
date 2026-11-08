@@ -14,3 +14,26 @@ FILE(GLOB app_sources src/*.c)
 target_sources(app PRIVATE ${app_sources})
 
 zephyr_library_include_directories(${ZEPHYR_BASE}/samples/bluetooth)
+
+# nRF70 firmware patch, stored on the external mx25r64 instead of in the app
+# image (saves ~86 KB of internal flash). Same hex as NCS generates for
+# SB_CONFIG_WIFI_PATCHES_EXT_FLASH_STORE: the patch placed at its partition,
+# addressed in the QSPI memory-mapped range so the programmer writes it to
+# external flash. Flashed by sysbuild.cmake. The driver checks its SHA-256 at boot.
+if(CONFIG_NRF_WIFI_PATCHES_EXT_FLASH_STORE)
+  dt_nodelabel(nrf70_patch_part NODELABEL nrf70_fw_partition REQUIRED)
+  dt_reg_addr(nrf70_patch_addr PATH ${nrf70_patch_part})
+  dt_nodelabel(qspi_node NODELABEL qspi REQUIRED)
+  dt_reg_addr(qspi_mm_addr PATH ${qspi_node} NAME qspi_mm)
+
+  set(nrf70_patch_bin ${ZEPHYR_NRFXLIB_MODULE_DIR}/nrf_wifi/bin/ncs/default/nrf70.bin)
+  add_custom_command(
+    OUTPUT ${CMAKE_BINARY_DIR}/nrf70.hex
+    COMMAND ${PYTHON_EXECUTABLE} -c
+      "import sys, intelhex; intelhex.bin2hex(sys.argv[1], sys.argv[2], int(sys.argv[3], 16) + int(sys.argv[4], 16))"
+      ${nrf70_patch_bin} ${CMAKE_BINARY_DIR}/nrf70.hex ${nrf70_patch_addr} ${qspi_mm_addr}
+    DEPENDS ${nrf70_patch_bin}
+    VERBATIM
+  )
+  add_custom_target(nrf70_patch_hex ALL DEPENDS ${CMAKE_BINARY_DIR}/nrf70.hex)
+endif()

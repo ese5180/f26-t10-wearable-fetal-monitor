@@ -1,0 +1,24 @@
+# Report the plain VERSION (e.g. "0.1.0") to nRF Cloud instead of Memfault's
+# default "0.1.0+0", and in the Device Information Service, so the version in
+# nRF Cloud and DIS match (same as the gateway). Must come before
+# Kconfig.zephyr so these defaults take precedence.
+config MEMFAULT_NCS_FW_VERSION
+	default "$(APPVERSION)"
+
+config BT_DIS_FW_REV
+	default y
+
+config BT_DIS_FW_REV_STR
+	default "$(APPVERSION)"
+
+source "Kconfig.zephyr"
+
+# From NCS peripheral_mds: settings storage for Bluetooth bonds
+config SETTINGS
+	default y
+
+config ZMS
+	default y if (SOC_FLASH_NRF_RRAM || SOC_FLASH_NRF_MRAM)
+
+config NVS
+	default y if !(SOC_FLASH_NRF_RRAM || SOC_FLASH_NRF_MRAM)

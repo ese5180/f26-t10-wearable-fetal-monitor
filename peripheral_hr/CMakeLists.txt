@@ -2,6 +2,11 @@
 
 cmake_minimum_required(VERSION 3.28.0)
 
+# nRF Cloud project key (git-ignored, see private.conf.example)
+if(EXISTS ${CMAKE_CURRENT_LIST_DIR}/private.conf)
+  list(APPEND EXTRA_CONF_FILE ${CMAKE_CURRENT_LIST_DIR}/private.conf)
+endif()
+
 find_package(Zephyr REQUIRED HINTS $ENV{ZEPHYR_BASE})
 project(peripheral_hr)
 
@@ -11,3 +16,6 @@ target_sources(app PRIVATE
   )
 
 zephyr_library_include_directories(${ZEPHYR_BASE}/samples/bluetooth)
+
+# From NCS peripheral_mds: Memfault metrics, trace reasons and platform config
+zephyr_include_directories(memfault_config)

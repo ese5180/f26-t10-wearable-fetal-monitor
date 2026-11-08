@@ -11,6 +11,7 @@
  *
  * External mx25r64 (8 MB):
  *   0x00000 slot1 (update staging)       896 KB
+ *   0xe0000 nRF70 Wi-Fi firmware patch   128 KB  (~86 KB used; see CMakeLists.txt)
  *
  * Secure/non-secure boundaries must be multiples of
  * CONFIG_NRF_TRUSTZONE_FLASH_REGION_SIZE (16 KB) and
@@ -56,6 +57,11 @@
 		slot1_partition: partition@0 {
 			label = "image-1";
 			reg = <0x0 0xe0000>;
+		};
+
+		nrf70_wifi_fw_partition: nrf70_fw_partition: partition@e0000 {
+			label = "nrf70-fw-patch";
+			reg = <0xe0000 0x20000>;
 		};
 	};
 };

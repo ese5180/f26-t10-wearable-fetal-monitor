@@ -1,0 +1,3 @@
+name: nrf70_patch_ext
+build:
+  sysbuild-cmake: .

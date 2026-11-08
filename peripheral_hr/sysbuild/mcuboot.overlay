@@ -1,0 +1,15 @@
+/*
+ * MCUboot for the XIAO BLE: same layout as the app (see
+ * ../boards/xiao_ble_mcuboot_partitions.dtsi), running from boot_partition.
+ *
+ * This file replaces MCUboot's default app.overlay, so the code-partition
+ * chosen from there is repeated here.
+ */
+
+/ {
+	chosen {
+		zephyr,code-partition = &boot_partition;
+	};
+};
+
+#include "../boards/xiao_ble_mcuboot_partitions.dtsi"

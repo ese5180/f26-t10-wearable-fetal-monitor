@@ -1,0 +1,8 @@
+# Copy to private.conf (git-ignored) and fill in. Loaded automatically by CMakeLists.txt.
+#   cp private.conf.example private.conf
+# Do a pristine build after creating or editing private.conf.
+
+# nRF Cloud project key (the same one as gateway/private.conf). nRF Connect
+# Device Manager reads it from the device to upload diagnostics and look up
+# releases.
+CONFIG_MEMFAULT_NCS_PROJECT_KEY="your-nrf-cloud-project-key"
