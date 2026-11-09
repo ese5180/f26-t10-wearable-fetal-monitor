@@ -14,7 +14,6 @@ FILE(GLOB app_sources src/*.c)
 target_sources(app PRIVATE ${app_sources})
 
 zephyr_library_include_directories(${ZEPHYR_BASE}/samples/bluetooth)
-<<<<<<< HEAD
 
 # Memfault platform config (memfault_platform_config.h)
 zephyr_include_directories(memfault_config)
@@ -41,6 +40,4 @@ if(CONFIG_NRF_WIFI_PATCHES_EXT_FLASH_STORE)
   )
   add_custom_target(nrf70_patch_hex ALL DEPENDS ${CMAKE_BINARY_DIR}/nrf70.hex)
 endif()
-=======
-target_include_directories(app PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
->>>>>>> 5aae40b (Add BLE connection state metric to Memfault)
+zephyr_include_directories(${CMAKE_CURRENT_SOURCE_DIR})
