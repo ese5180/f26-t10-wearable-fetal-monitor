@@ -1,0 +1,1 @@
+"mcuboot":"/Users/anjalijathavedam/ESE5180/sonic_squad/bootloader/mcuboot":"/Users/anjalijathavedam/ESE5180/sonic_squad/bootloader/mcuboot/boot/zephyr/sysbuild"

@@ -1,0 +1,1082 @@
+/dts-v1/;
+
+/* node '/' defined in zephyr/dts/common/skeleton.dtsi:9 */
+/ {
+	#address-cells = < 0x1 >;            /* in zephyr/dts/common/skeleton.dtsi:10 */
+	#size-cells = < 0x1 >;               /* in zephyr/dts/common/skeleton.dtsi:11 */
+	compatible = "seeed,xiao-ble",
+	             "seeed,xiao-ble-sense"; /* in zephyr/boards/seeed/xiao_ble/xiao_ble_nrf52840_sense.dts:13 */
+	model = "Seeed XIAO BLE Sense";      /* in zephyr/boards/seeed/xiao_ble/xiao_ble_nrf52840_sense.dts:14 */
+
+	/* node '/chosen' defined in zephyr/dts/common/skeleton.dtsi:13 */
+	chosen {
+		zephyr,bt-hci = &bt_hci_controller;          /* in zephyr/dts/arm/nordic/nrf52840.dtsi:14 */
+		zephyr,entropy = &rng;                       /* in zephyr/dts/arm/nordic/nrf52840.dtsi:15 */
+		zephyr,flash-controller = &flash_controller; /* in zephyr/dts/arm/nordic/nrf52840.dtsi:16 */
+		zephyr,sram = &sram0;                        /* in zephyr/dts/vendor/nordic/nrf52840_partition_uf2_sdv7.dtsi:10 */
+		zephyr,flash = &flash0;                      /* in zephyr/dts/vendor/nordic/nrf52840_partition_uf2_sdv7.dtsi:11 */
+		zephyr,code-partition = &code_partition;     /* in zephyr/dts/vendor/nordic/nrf52840_partition_uf2_sdv7.dtsi:12 */
+		zephyr,ieee802154 = &ieee802154;             /* in zephyr/boards/seeed/xiao_ble/xiao_ble_common.dtsi:15 */
+		zephyr,console = &board_cdc_acm_uart;        /* in zephyr/boards/common/usb/cdc_acm_serial.dtsi:9 */
+		zephyr,shell-uart = &board_cdc_acm_uart;     /* in zephyr/boards/common/usb/cdc_acm_serial.dtsi:10 */
+		zephyr,uart-mcumgr = &board_cdc_acm_uart;    /* in zephyr/boards/common/usb/cdc_acm_serial.dtsi:11 */
+		zephyr,bt-mon-uart = &board_cdc_acm_uart;    /* in zephyr/boards/common/usb/cdc_acm_serial.dtsi:12 */
+		zephyr,bt-c2h-uart = &board_cdc_acm_uart;    /* in zephyr/boards/common/usb/cdc_acm_serial.dtsi:13 */
+	};
+
+	/* node '/aliases' defined in zephyr/dts/common/skeleton.dtsi:15 */
+	aliases {
+		led0 = &led0;         /* in zephyr/boards/seeed/xiao_ble/xiao_ble_common.dtsi:47 */
+		led1 = &led1;         /* in zephyr/boards/seeed/xiao_ble/xiao_ble_common.dtsi:48 */
+		led2 = &led2;         /* in zephyr/boards/seeed/xiao_ble/xiao_ble_common.dtsi:49 */
+		pwm-led0 = &pwm_led0; /* in zephyr/boards/seeed/xiao_ble/xiao_ble_common.dtsi:50 */
+		mcuboot-led0 = &led0; /* in zephyr/boards/seeed/xiao_ble/xiao_ble_common.dtsi:51 */
+		watchdog0 = &wdt0;    /* in zephyr/boards/seeed/xiao_ble/xiao_ble_common.dtsi:52 */
+	};
+
+	/* node '/soc' defined in zephyr/dts/arm/armv7-m.dtsi:6 */
+	soc {
+		ranges;                       /* in zephyr/dts/arm/armv7-m.dtsi:8 */
+		#address-cells = < 0x1 >;     /* in zephyr/dts/arm/armv7-m.dtsi:9 */
+		#size-cells = < 0x1 >;        /* in zephyr/dts/arm/armv7-m.dtsi:10 */
+		interrupt-parent = < &nvic >; /* in zephyr/dts/arm/armv7-m.dtsi:11 */
+		compatible = "simple-bus";    /* in zephyr/dts/arm/nordic/nrf52840.dtsi:48 */
+
+		/* node '/soc/timer@e000e010' defined in zephyr/dts/arm/armv7-m.dtsi:13 */
+		systick: timer@e000e010 {
+			compatible = "arm,armv7m-systick"; /* in zephyr/dts/arm/armv7-m.dtsi:14 */
+			reg = < 0xe000e010 0x10 >;         /* in zephyr/dts/arm/armv7-m.dtsi:15 */
+			status = "disabled";               /* in zephyr/dts/arm/nordic/nrf52840.dtsi:615 */
+		};
+
+		/* node '/soc/interrupt-controller@e000e100' defined in zephyr/dts/arm/armv7-m.dtsi:18 */
+		nvic: interrupt-controller@e000e100 {
+			compatible = "arm,v7m-nvic";         /* in zephyr/dts/arm/armv7-m.dtsi:19 */
+			reg = < 0xe000e100 0xc00 >;          /* in zephyr/dts/arm/armv7-m.dtsi:20 */
+			#address-cells = < 0x1 >;            /* in zephyr/dts/arm/armv7-m.dtsi:21 */
+			interrupt-controller;                /* in zephyr/dts/arm/armv7-m.dtsi:22 */
+			#interrupt-cells = < 0x2 >;          /* in zephyr/dts/arm/armv7-m.dtsi:23 */
+			arm,num-irq-priority-bits = < 0x3 >; /* in zephyr/dts/arm/nordic/nrf52840.dtsi:610 */
+			phandle = < 0x1 >;                   /* in zephyr/dts/arm/armv7-m.dtsi:11 */
+		};
+
+		/* node '/soc/ficr@10000000' defined in zephyr/dts/arm/nordic/nrf52840.dtsi:50 */
+		ficr: ficr@10000000 {
+			compatible = "nordic,nrf-ficr"; /* in zephyr/dts/arm/nordic/nrf52840.dtsi:51 */
+			reg = < 0x10000000 0x1000 >;    /* in zephyr/dts/arm/nordic/nrf52840.dtsi:52 */
+			#nordic,ficr-cells = < 0x1 >;   /* in zephyr/dts/arm/nordic/nrf52840.dtsi:53 */
+			status = "okay";                /* in zephyr/dts/arm/nordic/nrf52840.dtsi:54 */
+		};
+
+		/* node '/soc/uicr@10001000' defined in zephyr/dts/arm/nordic/nrf52840.dtsi:57 */
+		uicr: uicr@10001000 {
+			compatible = "nordic,nrf-uicr";     /* in zephyr/dts/arm/nordic/nrf52840.dtsi:58 */
+			reg = < 0x10001000 0x1000 >;        /* in zephyr/dts/arm/nordic/nrf52840.dtsi:59 */
+			ranges = < 0x0 0x10001000 0x1000 >; /* in zephyr/dts/arm/nordic/nrf52840.dtsi:60 */
+			#address-cells = < 0x1 >;           /* in zephyr/dts/arm/nordic/nrf52840.dtsi:61 */
+			#size-cells = < 0x1 >;              /* in zephyr/dts/arm/nordic/nrf52840.dtsi:62 */
+			status = "okay";                    /* in zephyr/dts/arm/nordic/nrf52840.dtsi:63 */
+			gpio-as-nreset;                     /* in zephyr/boards/seeed/xiao_ble/xiao_ble_common.dtsi:69 */
+		};
+
+		/* node '/soc/memory@20000000' defined in zephyr/dts/arm/nordic/nrf52840.dtsi:66 */
+		sram0: memory@20000000 {
+			compatible = "mmio-sram";            /* in zephyr/dts/arm/nordic/nrf52840.dtsi:67 */
+			reg = < 0x20000000 0x40000 >;        /* in zephyr/dts/arm/nordic/nrf52840.dtsi:68 */
+			ranges = < 0x0 0x20000000 0x40000 >; /* in zephyr/dts/arm/nordic/nrf52840.dtsi:69 */
+			#address-cells = < 0x1 >;            /* in zephyr/dts/arm/nordic/nrf52840.dtsi:70 */
+			#size-cells = < 0x1 >;               /* in zephyr/dts/arm/nordic/nrf52840.dtsi:71 */
+		};
+
+		/* node '/soc/clock@40000000' defined in zephyr/dts/arm/nordic/nrf52840.dtsi:74 */
+		clock: clock@40000000 {
+			compatible = "nordic,nrf-clock"; /* in zephyr/dts/arm/nordic/nrf52840.dtsi:75 */
+			reg = < 0x40000000 0x1000 >;     /* in zephyr/dts/arm/nordic/nrf52840.dtsi:76 */
+			interrupts = < 0x0 0x1 >;        /* in zephyr/dts/arm/nordic/nrf52840.dtsi:77 */
+			status = "okay";                 /* in zephyr/dts/arm/nordic/nrf52840.dtsi:78 */
+
+			/* node '/soc/clock@40000000/hfclk' defined in zephyr/dts/arm/nordic/nrf52840.dtsi:80 */
+			hfclk: hfclk {
+				compatible = "nordic,nrf-clock-hfclk"; /* in zephyr/dts/arm/nordic/nrf52840.dtsi:81 */
+				status = "okay";                       /* in zephyr/dts/arm/nordic/nrf52840.dtsi:82 */
+			};
+
+			/* node '/soc/clock@40000000/lfclk' defined in zephyr/dts/arm/nordic/nrf52840.dtsi:85 */
+			lfclk: lfclk {
+				compatible = "nordic,nrf-clock-lfclk"; /* in zephyr/dts/arm/nordic/nrf52840.dtsi:86 */
+				status = "okay";                       /* in zephyr/dts/arm/nordic/nrf52840.dtsi:87 */
+			};
+		};
+
+		/* node '/soc/power@40000000' defined in zephyr/dts/arm/nordic/nrf52840.dtsi:91 */
+		power: power@40000000 {
+			compatible = "nordic,nrf-power"; /* in zephyr/dts/arm/nordic/nrf52840.dtsi:92 */
+			reg = < 0x40000000 0x1000 >;     /* in zephyr/dts/arm/nordic/nrf52840.dtsi:93 */
+			interrupts = < 0x0 0x1 >;        /* in zephyr/dts/arm/nordic/nrf52840.dtsi:94 */
+			#address-cells = < 0x1 >;        /* in zephyr/dts/arm/nordic/nrf52840.dtsi:95 */
+			#size-cells = < 0x1 >;           /* in zephyr/dts/arm/nordic/nrf52840.dtsi:96 */
+			status = "okay";                 /* in zephyr/dts/arm/nordic/nrf52840.dtsi:97 */
+
+			/* node '/soc/power@40000000/gpregret1@4000051c' defined in zephyr/dts/arm/nordic/nrf52840.dtsi:99 */
+			gpregret1: gpregret1@4000051c {
+				compatible = "nordic,nrf-gpregret"; /* in zephyr/dts/arm/nordic/nrf52840.dtsi:100 */
+				reg = < 0x4000051c 0x1 >;           /* in zephyr/dts/arm/nordic/nrf52840.dtsi:101 */
+				#address-cells = < 0x1 >;           /* in zephyr/dts/arm/nordic/nrf52840.dtsi:102 */
+				#size-cells = < 0x1 >;              /* in zephyr/dts/arm/nordic/nrf52840.dtsi:103 */
+				status = "okay";                    /* in zephyr/dts/arm/nordic/nrf52840.dtsi:104 */
+			};
+
+			/* node '/soc/power@40000000/gpregret2@40000520' defined in zephyr/dts/arm/nordic/nrf52840.dtsi:107 */
+			gpregret2: gpregret2@40000520 {
+				compatible = "nordic,nrf-gpregret"; /* in zephyr/dts/arm/nordic/nrf52840.dtsi:108 */
+				reg = < 0x40000520 0x1 >;           /* in zephyr/dts/arm/nordic/nrf52840.dtsi:109 */
+				#address-cells = < 0x1 >;           /* in zephyr/dts/arm/nordic/nrf52840.dtsi:110 */
+				#size-cells = < 0x1 >;              /* in zephyr/dts/arm/nordic/nrf52840.dtsi:111 */
+				status = "okay";                    /* in zephyr/dts/arm/nordic/nrf52840.dtsi:112 */
+			};
+
+			/* node '/soc/power@40000000/regulator@40000578' defined in zephyr/dts/arm/nordic/nrf52840.dtsi:115 */
+			reg1: regulator@40000578 {
+				compatible = "nordic,nrf5x-regulator"; /* in zephyr/dts/arm/nordic/nrf52840.dtsi:116 */
+				reg = < 0x40000578 0x1 >;              /* in zephyr/dts/arm/nordic/nrf52840.dtsi:117 */
+				regulator-name = "REG1";               /* in zephyr/dts/arm/nordic/nrf52840.dtsi:118 */
+				regulator-initial-mode = < 0x1 >;      /* in zephyr/boards/seeed/xiao_ble/xiao_ble_common.dtsi:61 */
+			};
+
+			/* node '/soc/power@40000000/regulator@40000580' defined in zephyr/dts/arm/nordic/nrf52840_qiaa.dtsi:11 */
+			reg0: regulator@40000580 {
+				compatible = "nordic,nrf52x-regulator-hv"; /* in zephyr/dts/arm/nordic/nrf52840_qiaa.dtsi:12 */
+				reg = < 0x40000580 0x1 >;                  /* in zephyr/dts/arm/nordic/nrf52840_qiaa.dtsi:13 */
+				regulator-name = "REG0";                   /* in zephyr/dts/arm/nordic/nrf52840_qiaa.dtsi:14 */
+				status = "okay";                           /* in zephyr/boards/seeed/xiao_ble/xiao_ble_common.dtsi:57 */
+			};
+		};
+
+		/* node '/soc/radio@40001000' defined in zephyr/dts/arm/nordic/nrf52840.dtsi:123 */
+		radio: radio@40001000 {
+			compatible = "nordic,nrf-radio"; /* in zephyr/dts/arm/nordic/nrf52840.dtsi:124 */
+			reg = < 0x40001000 0x1000 >;     /* in zephyr/dts/arm/nordic/nrf52840.dtsi:125 */
+			interrupts = < 0x1 0x1 >;        /* in zephyr/dts/arm/nordic/nrf52840.dtsi:126 */
+			ieee802154-supported;            /* in zephyr/dts/arm/nordic/nrf52840.dtsi:127 */
+			ble-2mbps-supported;             /* in zephyr/dts/arm/nordic/nrf52840.dtsi:128 */
+			ble-coded-phy-supported;         /* in zephyr/dts/arm/nordic/nrf52840.dtsi:129 */
+			radio-tx-high-power-supported;   /* in zephyr/dts/arm/nordic/nrf52840.dtsi:130 */
+			status = "okay";                 /* in zephyr/dts/arm/nordic/nrf52840.dtsi:131 */
+
+			/* node '/soc/radio@40001000/ieee802154' defined in zephyr/dts/arm/nordic/nrf52840.dtsi:133 */
+			ieee802154: ieee802154 {
+				compatible = "nordic,nrf-ieee802154"; /* in zephyr/dts/arm/nordic/nrf52840.dtsi:134 */
+				status = "okay";                      /* in zephyr/boards/seeed/xiao_ble/xiao_ble_common.dtsi:140 */
+			};
+
+			/* node '/soc/radio@40001000/bt_hci_controller' defined in zephyr/dts/arm/nordic/nrf52840.dtsi:141 */
+			bt_hci_controller: bt_hci_controller {
+				compatible = "zephyr,bt-hci-ll-sw-split"; /* in zephyr/dts/arm/nordic/nrf52840.dtsi:142 */
+				status = "okay";                          /* in zephyr/dts/arm/nordic/nrf52840.dtsi:143 */
+			};
+		};
+
+		/* node '/soc/uart@40002000' defined in zephyr/dts/arm/nordic/nrf52840.dtsi:147 */
+		uart0: xiao_serial: uart@40002000 {
+			reg = < 0x40002000 0x1000 >;     /* in zephyr/dts/arm/nordic/nrf52840.dtsi:151 */
+			interrupts = < 0x2 0x1 >;        /* in zephyr/dts/arm/nordic/nrf52840.dtsi:152 */
+			compatible = "nordic,nrf-uarte"; /* in zephyr/boards/seeed/xiao_ble/xiao_ble_common.dtsi:85 */
+			current-speed = < 0x1c200 >;     /* in zephyr/boards/seeed/xiao_ble/xiao_ble_common.dtsi:86 */
+			pinctrl-0 = < &uart0_default >;  /* in zephyr/boards/seeed/xiao_ble/xiao_ble_common.dtsi:87 */
+			pinctrl-1 = < &uart0_sleep >;    /* in zephyr/boards/seeed/xiao_ble/xiao_ble_common.dtsi:88 */
+			pinctrl-names = "default",
+			                "sleep";         /* in zephyr/boards/seeed/xiao_ble/xiao_ble_common.dtsi:89 */
+			status = "okay";                 /* in zephyr/boards/seeed/xiao_ble/xiao_ble_common.dtsi:90 */
+		};
+
+		/* node '/soc/i2c@40003000' defined in zephyr/dts/arm/nordic/nrf52840.dtsi:156 */
+		i2c0: i2c@40003000 {
+			reg = < 0x40003000 0x1000 >;    /* in zephyr/dts/arm/nordic/nrf52840.dtsi:165 */
+			#address-cells = < 0x1 >;       /* in zephyr/dts/arm/nordic/nrf52840.dtsi:166 */
+			#size-cells = < 0x0 >;          /* in zephyr/dts/arm/nordic/nrf52840.dtsi:167 */
+			interrupts = < 0x3 0x1 >;       /* in zephyr/dts/arm/nordic/nrf52840.dtsi:168 */
+			easydma-maxcnt-bits = < 0x10 >; /* in zephyr/dts/arm/nordic/nrf52840.dtsi:169 */
+			zephyr,pm-device-runtime-auto;  /* in zephyr/dts/arm/nordic/nrf52840.dtsi:170 */
+			compatible = "nordic,nrf-twim"; /* in zephyr/boards/seeed/xiao_ble/xiao_ble_nrf52840_sense.dts:32 */
+			pinctrl-0 = < &i2c0_default >;  /* in zephyr/boards/seeed/xiao_ble/xiao_ble_nrf52840_sense.dts:33 */
+			pinctrl-1 = < &i2c0_sleep >;    /* in zephyr/boards/seeed/xiao_ble/xiao_ble_nrf52840_sense.dts:34 */
+			pinctrl-names = "default",
+			                "sleep";        /* in zephyr/boards/seeed/xiao_ble/xiao_ble_nrf52840_sense.dts:35 */
+			clock-frequency = < 0x61a80 >;  /* in zephyr/boards/seeed/xiao_ble/xiao_ble_nrf52840_sense.dts:36 */
+			status = "okay";                /* in zephyr/boards/seeed/xiao_ble/xiao_ble_nrf52840_sense.dts:38 */
+
+			/* node '/soc/i2c@40003000/lsm6ds3tr-c@6a' defined in zephyr/boards/seeed/xiao_ble/xiao_ble_nrf52840_sense.dts:40 */
+			lsm6ds3tr_c: lsm6ds3tr-c@6a {
+				compatible = "st,lsm6dsl";      /* in zephyr/boards/seeed/xiao_ble/xiao_ble_nrf52840_sense.dts:41 */
+				reg = < 0x6a >;                 /* in zephyr/boards/seeed/xiao_ble/xiao_ble_nrf52840_sense.dts:42 */
+				irq-gpios = < &gpio0 0xb 0x0 >; /* in zephyr/boards/seeed/xiao_ble/xiao_ble_nrf52840_sense.dts:43 */
+				status = "okay";                /* in zephyr/boards/seeed/xiao_ble/xiao_ble_nrf52840_sense.dts:44 */
+			};
+		};
+
+		/* node '/soc/spi@40003000' defined in zephyr/dts/arm/nordic/nrf52840.dtsi:174 */
+		spi0: spi@40003000 {
+			compatible = "nordic,nrf-spim"; /* in zephyr/dts/arm/nordic/nrf52840.dtsi:182 */
+			reg = < 0x40003000 0x1000 >;    /* in zephyr/dts/arm/nordic/nrf52840.dtsi:183 */
+			#address-cells = < 0x1 >;       /* in zephyr/dts/arm/nordic/nrf52840.dtsi:184 */
+			#size-cells = < 0x0 >;          /* in zephyr/dts/arm/nordic/nrf52840.dtsi:185 */
+			interrupts = < 0x3 0x1 >;       /* in zephyr/dts/arm/nordic/nrf52840.dtsi:186 */
+			max-frequency = < 0x7a1200 >;   /* in zephyr/dts/arm/nordic/nrf52840.dtsi:187 */
+			easydma-maxcnt-bits = < 0x10 >; /* in zephyr/dts/arm/nordic/nrf52840.dtsi:188 */
+			status = "disabled";            /* in zephyr/dts/arm/nordic/nrf52840.dtsi:189 */
+		};
+
+		/* node '/soc/i2c@40004000' defined in zephyr/dts/arm/nordic/nrf52840.dtsi:192 */
+		i2c1: xiao_i2c: i2c@40004000 {
+			reg = < 0x40004000 0x1000 >;    /* in zephyr/dts/arm/nordic/nrf52840.dtsi:201 */
+			#address-cells = < 0x1 >;       /* in zephyr/dts/arm/nordic/nrf52840.dtsi:202 */
+			#size-cells = < 0x0 >;          /* in zephyr/dts/arm/nordic/nrf52840.dtsi:203 */
+			interrupts = < 0x4 0x1 >;       /* in zephyr/dts/arm/nordic/nrf52840.dtsi:204 */
+			easydma-maxcnt-bits = < 0x10 >; /* in zephyr/dts/arm/nordic/nrf52840.dtsi:205 */
+			zephyr,pm-device-runtime-auto;  /* in zephyr/dts/arm/nordic/nrf52840.dtsi:206 */
+			compatible = "nordic,nrf-twi";  /* in zephyr/boards/seeed/xiao_ble/xiao_ble_common.dtsi:94 */
+			pinctrl-0 = < &i2c1_default >;  /* in zephyr/boards/seeed/xiao_ble/xiao_ble_common.dtsi:95 */
+			pinctrl-1 = < &i2c1_sleep >;    /* in zephyr/boards/seeed/xiao_ble/xiao_ble_common.dtsi:96 */
+			pinctrl-names = "default",
+			                "sleep";        /* in zephyr/boards/seeed/xiao_ble/xiao_ble_common.dtsi:97 */
+			status = "okay";                /* in zephyr/boards/seeed/xiao_ble/xiao_ble_common.dtsi:99 */
+		};
+
+		/* node '/soc/spi@40004000' defined in zephyr/dts/arm/nordic/nrf52840.dtsi:210 */
+		spi1: spi@40004000 {
+			compatible = "nordic,nrf-spim"; /* in zephyr/dts/arm/nordic/nrf52840.dtsi:218 */
+			reg = < 0x40004000 0x1000 >;    /* in zephyr/dts/arm/nordic/nrf52840.dtsi:219 */
+			#address-cells = < 0x1 >;       /* in zephyr/dts/arm/nordic/nrf52840.dtsi:220 */
+			#size-cells = < 0x0 >;          /* in zephyr/dts/arm/nordic/nrf52840.dtsi:221 */
+			interrupts = < 0x4 0x1 >;       /* in zephyr/dts/arm/nordic/nrf52840.dtsi:222 */
+			max-frequency = < 0x7a1200 >;   /* in zephyr/dts/arm/nordic/nrf52840.dtsi:223 */
+			easydma-maxcnt-bits = < 0x10 >; /* in zephyr/dts/arm/nordic/nrf52840.dtsi:224 */
+			status = "disabled";            /* in zephyr/dts/arm/nordic/nrf52840.dtsi:225 */
+		};
+
+		/* node '/soc/nfct@40005000' defined in zephyr/dts/arm/nordic/nrf52840.dtsi:228 */
+		nfct: nfct@40005000 {
+			compatible = "nordic,nrf-nfct"; /* in zephyr/dts/arm/nordic/nrf52840.dtsi:229 */
+			reg = < 0x40005000 0x1000 >;    /* in zephyr/dts/arm/nordic/nrf52840.dtsi:230 */
+			interrupts = < 0x5 0x1 >;       /* in zephyr/dts/arm/nordic/nrf52840.dtsi:231 */
+			status = "disabled";            /* in zephyr/dts/arm/nordic/nrf52840.dtsi:232 */
+		};
+
+		/* node '/soc/gpiote@40006000' defined in zephyr/dts/arm/nordic/nrf52840.dtsi:235 */
+		gpiote: gpiote0: gpiote@40006000 {
+			compatible = "nordic,nrf-gpiote"; /* in zephyr/dts/arm/nordic/nrf52840.dtsi:236 */
+			reg = < 0x40006000 0x1000 >;      /* in zephyr/dts/arm/nordic/nrf52840.dtsi:237 */
+			interrupts = < 0x6 0x5 >;         /* in zephyr/dts/arm/nordic/nrf52840.dtsi:238 */
+			instance = < 0x0 >;               /* in zephyr/dts/arm/nordic/nrf52840.dtsi:239 */
+			status = "okay";                  /* in zephyr/boards/seeed/xiao_ble/xiao_ble_common.dtsi:73 */
+			phandle = < 0x11 >;               /* in zephyr/dts/arm/nordic/nrf52840.dtsi:583 */
+		};
+
+		/* node '/soc/adc@40007000' defined in zephyr/dts/arm/nordic/nrf52840.dtsi:243 */
+		adc: xiao_adc: adc@40007000 {
+			compatible = "nordic,nrf-saadc"; /* in zephyr/dts/arm/nordic/nrf52840.dtsi:244 */
+			reg = < 0x40007000 0x1000 >;     /* in zephyr/dts/arm/nordic/nrf52840.dtsi:245 */
+			#address-cells = < 0x1 >;        /* in zephyr/dts/arm/nordic/nrf52840.dtsi:246 */
+			#size-cells = < 0x0 >;           /* in zephyr/dts/arm/nordic/nrf52840.dtsi:247 */
+			interrupts = < 0x7 0x1 >;        /* in zephyr/dts/arm/nordic/nrf52840.dtsi:248 */
+			#io-channel-cells = < 0x1 >;     /* in zephyr/dts/arm/nordic/nrf52840.dtsi:249 */
+			zephyr,pm-device-runtime-auto;   /* in zephyr/dts/arm/nordic/nrf52840.dtsi:250 */
+			status = "okay";                 /* in zephyr/boards/seeed/xiao_ble/xiao_ble_common.dtsi:65 */
+		};
+
+		/* node '/soc/timer@40008000' defined in zephyr/dts/arm/nordic/nrf52840.dtsi:254 */
+		timer0: timer@40008000 {
+			compatible = "nordic,nrf-timer"; /* in zephyr/dts/arm/nordic/nrf52840.dtsi:255 */
+			reg = < 0x40008000 0x1000 >;     /* in zephyr/dts/arm/nordic/nrf52840.dtsi:256 */
+			cc-num = < 0x4 >;                /* in zephyr/dts/arm/nordic/nrf52840.dtsi:257 */
+			max-bit-width = < 0x20 >;        /* in zephyr/dts/arm/nordic/nrf52840.dtsi:258 */
+			interrupts = < 0x8 0x1 >;        /* in zephyr/dts/arm/nordic/nrf52840.dtsi:259 */
+			prescaler = < 0x0 >;             /* in zephyr/dts/arm/nordic/nrf52840.dtsi:260 */
+			status = "disabled";             /* in zephyr/dts/arm/nordic/nrf52840.dtsi:261 */
+		};
+
+		/* node '/soc/timer@40009000' defined in zephyr/dts/arm/nordic/nrf52840.dtsi:264 */
+		timer1: timer@40009000 {
+			compatible = "nordic,nrf-timer"; /* in zephyr/dts/arm/nordic/nrf52840.dtsi:265 */
+			reg = < 0x40009000 0x1000 >;     /* in zephyr/dts/arm/nordic/nrf52840.dtsi:266 */
+			cc-num = < 0x4 >;                /* in zephyr/dts/arm/nordic/nrf52840.dtsi:267 */
+			max-bit-width = < 0x20 >;        /* in zephyr/dts/arm/nordic/nrf52840.dtsi:268 */
+			interrupts = < 0x9 0x1 >;        /* in zephyr/dts/arm/nordic/nrf52840.dtsi:269 */
+			prescaler = < 0x0 >;             /* in zephyr/dts/arm/nordic/nrf52840.dtsi:270 */
+			status = "disabled";             /* in zephyr/dts/arm/nordic/nrf52840.dtsi:271 */
+			phandle = < 0x12 >;              /* in zephyr/dts/vendor/nordic/nrf_common.dtsi:41 */
+		};
+
+		/* node '/soc/timer@4000a000' defined in zephyr/dts/arm/nordic/nrf52840.dtsi:274 */
+		timer2: timer@4000a000 {
+			compatible = "nordic,nrf-timer"; /* in zephyr/dts/arm/nordic/nrf52840.dtsi:275 */
+			reg = < 0x4000a000 0x1000 >;     /* in zephyr/dts/arm/nordic/nrf52840.dtsi:276 */
+			cc-num = < 0x4 >;                /* in zephyr/dts/arm/nordic/nrf52840.dtsi:277 */
+			max-bit-width = < 0x20 >;        /* in zephyr/dts/arm/nordic/nrf52840.dtsi:278 */
+			interrupts = < 0xa 0x1 >;        /* in zephyr/dts/arm/nordic/nrf52840.dtsi:279 */
+			prescaler = < 0x0 >;             /* in zephyr/dts/arm/nordic/nrf52840.dtsi:280 */
+			status = "disabled";             /* in zephyr/dts/arm/nordic/nrf52840.dtsi:281 */
+		};
+
+		/* node '/soc/rtc@4000b000' defined in zephyr/dts/arm/nordic/nrf52840.dtsi:284 */
+		rtc0: rtc@4000b000 {
+			compatible = "nordic,nrf-rtc"; /* in zephyr/dts/arm/nordic/nrf52840.dtsi:285 */
+			reg = < 0x4000b000 0x1000 >;   /* in zephyr/dts/arm/nordic/nrf52840.dtsi:286 */
+			cc-num = < 0x3 >;              /* in zephyr/dts/arm/nordic/nrf52840.dtsi:287 */
+			interrupts = < 0xb 0x1 >;      /* in zephyr/dts/arm/nordic/nrf52840.dtsi:288 */
+			clock-frequency = < 0x8000 >;  /* in zephyr/dts/arm/nordic/nrf52840.dtsi:289 */
+			prescaler = < 0x1 >;           /* in zephyr/dts/arm/nordic/nrf52840.dtsi:290 */
+			status = "disabled";           /* in zephyr/dts/arm/nordic/nrf52840.dtsi:291 */
+		};
+
+		/* node '/soc/temp@4000c000' defined in zephyr/dts/arm/nordic/nrf52840.dtsi:294 */
+		temp: temp@4000c000 {
+			compatible = "nordic,nrf-temp"; /* in zephyr/dts/arm/nordic/nrf52840.dtsi:295 */
+			reg = < 0x4000c000 0x1000 >;    /* in zephyr/dts/arm/nordic/nrf52840.dtsi:296 */
+			interrupts = < 0xc 0x1 >;       /* in zephyr/dts/arm/nordic/nrf52840.dtsi:297 */
+			status = "okay";                /* in zephyr/dts/arm/nordic/nrf52840.dtsi:298 */
+		};
+
+		/* node '/soc/random@4000d000' defined in zephyr/dts/arm/nordic/nrf52840.dtsi:301 */
+		rng: random@4000d000 {
+			compatible = "nordic,nrf-rng"; /* in zephyr/dts/arm/nordic/nrf52840.dtsi:302 */
+			reg = < 0x4000d000 0x1000 >;   /* in zephyr/dts/arm/nordic/nrf52840.dtsi:303 */
+			interrupts = < 0xd 0x1 >;      /* in zephyr/dts/arm/nordic/nrf52840.dtsi:304 */
+			status = "okay";               /* in zephyr/dts/arm/nordic/nrf52840.dtsi:305 */
+		};
+
+		/* node '/soc/ecb@4000e000' defined in zephyr/dts/arm/nordic/nrf52840.dtsi:308 */
+		ecb: ecb@4000e000 {
+			compatible = "nordic,nrf-ecb"; /* in zephyr/dts/arm/nordic/nrf52840.dtsi:309 */
+			reg = < 0x4000e000 0x1000 >;   /* in zephyr/dts/arm/nordic/nrf52840.dtsi:310 */
+			interrupts = < 0xe 0x1 >;      /* in zephyr/dts/arm/nordic/nrf52840.dtsi:311 */
+			status = "okay";               /* in zephyr/dts/arm/nordic/nrf52840.dtsi:312 */
+		};
+
+		/* node '/soc/ccm@4000f000' defined in zephyr/dts/arm/nordic/nrf52840.dtsi:315 */
+		ccm: ccm@4000f000 {
+			compatible = "nordic,nrf-ccm"; /* in zephyr/dts/arm/nordic/nrf52840.dtsi:316 */
+			reg = < 0x4000f000 0x1000 >;   /* in zephyr/dts/arm/nordic/nrf52840.dtsi:317 */
+			interrupts = < 0xf 0x1 >;      /* in zephyr/dts/arm/nordic/nrf52840.dtsi:318 */
+			length-field-length-8-bits;    /* in zephyr/dts/arm/nordic/nrf52840.dtsi:319 */
+			status = "okay";               /* in zephyr/dts/arm/nordic/nrf52840.dtsi:320 */
+		};
+
+		/* node '/soc/watchdog@40010000' defined in zephyr/dts/arm/nordic/nrf52840.dtsi:323 */
+		wdt: wdt0: watchdog@40010000 {
+			compatible = "nordic,nrf-wdt"; /* in zephyr/dts/arm/nordic/nrf52840.dtsi:324 */
+			reg = < 0x40010000 0x1000 >;   /* in zephyr/dts/arm/nordic/nrf52840.dtsi:325 */
+			interrupts = < 0x10 0x1 >;     /* in zephyr/dts/arm/nordic/nrf52840.dtsi:326 */
+			status = "okay";               /* in zephyr/dts/arm/nordic/nrf52840.dtsi:327 */
+		};
+
+		/* node '/soc/rtc@40011000' defined in zephyr/dts/arm/nordic/nrf52840.dtsi:330 */
+		rtc1: rtc@40011000 {
+			compatible = "nordic,nrf-rtc"; /* in zephyr/dts/arm/nordic/nrf52840.dtsi:331 */
+			reg = < 0x40011000 0x1000 >;   /* in zephyr/dts/arm/nordic/nrf52840.dtsi:332 */
+			cc-num = < 0x4 >;              /* in zephyr/dts/arm/nordic/nrf52840.dtsi:333 */
+			interrupts = < 0x11 0x1 >;     /* in zephyr/dts/arm/nordic/nrf52840.dtsi:334 */
+			clock-frequency = < 0x8000 >;  /* in zephyr/dts/arm/nordic/nrf52840.dtsi:335 */
+			prescaler = < 0x1 >;           /* in zephyr/dts/arm/nordic/nrf52840.dtsi:336 */
+			status = "disabled";           /* in zephyr/dts/arm/nordic/nrf52840.dtsi:337 */
+		};
+
+		/* node '/soc/qdec@40012000' defined in zephyr/dts/arm/nordic/nrf52840.dtsi:340 */
+		qdec: qdec0: qdec@40012000 {
+			compatible = "nordic,nrf-qdec"; /* in zephyr/dts/arm/nordic/nrf52840.dtsi:341 */
+			reg = < 0x40012000 0x1000 >;    /* in zephyr/dts/arm/nordic/nrf52840.dtsi:342 */
+			interrupts = < 0x12 0x1 >;      /* in zephyr/dts/arm/nordic/nrf52840.dtsi:343 */
+			status = "disabled";            /* in zephyr/dts/arm/nordic/nrf52840.dtsi:344 */
+		};
+
+		/* node '/soc/comparator@40013000' defined in zephyr/dts/arm/nordic/nrf52840.dtsi:347 */
+		comp: comparator@40013000 {
+			compatible = "nordic,nrf-comp"; /* in zephyr/dts/arm/nordic/nrf52840.dtsi:352 */
+			reg = < 0x40013000 0x1000 >;    /* in zephyr/dts/arm/nordic/nrf52840.dtsi:353 */
+			interrupts = < 0x13 0x1 >;      /* in zephyr/dts/arm/nordic/nrf52840.dtsi:354 */
+			status = "disabled";            /* in zephyr/dts/arm/nordic/nrf52840.dtsi:355 */
+		};
+
+		/* node '/soc/egu@40014000' defined in zephyr/dts/arm/nordic/nrf52840.dtsi:358 */
+		egu0: swi0: egu@40014000 {
+			compatible = "nordic,nrf-egu",
+			             "nordic,nrf-swi"; /* in zephyr/dts/arm/nordic/nrf52840.dtsi:359 */
+			reg = < 0x40014000 0x1000 >;   /* in zephyr/dts/arm/nordic/nrf52840.dtsi:360 */
+			interrupts = < 0x14 0x1 >;     /* in zephyr/dts/arm/nordic/nrf52840.dtsi:361 */
+			status = "okay";               /* in zephyr/dts/arm/nordic/nrf52840.dtsi:362 */
+		};
+
+		/* node '/soc/egu@40015000' defined in zephyr/dts/arm/nordic/nrf52840.dtsi:365 */
+		egu1: swi1: egu@40015000 {
+			compatible = "nordic,nrf-egu",
+			             "nordic,nrf-swi"; /* in zephyr/dts/arm/nordic/nrf52840.dtsi:366 */
+			reg = < 0x40015000 0x1000 >;   /* in zephyr/dts/arm/nordic/nrf52840.dtsi:367 */
+			interrupts = < 0x15 0x1 >;     /* in zephyr/dts/arm/nordic/nrf52840.dtsi:368 */
+			status = "okay";               /* in zephyr/dts/arm/nordic/nrf52840.dtsi:369 */
+		};
+
+		/* node '/soc/egu@40016000' defined in zephyr/dts/arm/nordic/nrf52840.dtsi:372 */
+		egu2: swi2: egu@40016000 {
+			compatible = "nordic,nrf-egu",
+			             "nordic,nrf-swi"; /* in zephyr/dts/arm/nordic/nrf52840.dtsi:373 */
+			reg = < 0x40016000 0x1000 >;   /* in zephyr/dts/arm/nordic/nrf52840.dtsi:374 */
+			interrupts = < 0x16 0x1 >;     /* in zephyr/dts/arm/nordic/nrf52840.dtsi:375 */
+			status = "okay";               /* in zephyr/dts/arm/nordic/nrf52840.dtsi:376 */
+		};
+
+		/* node '/soc/egu@40017000' defined in zephyr/dts/arm/nordic/nrf52840.dtsi:379 */
+		egu3: swi3: egu@40017000 {
+			compatible = "nordic,nrf-egu",
+			             "nordic,nrf-swi"; /* in zephyr/dts/arm/nordic/nrf52840.dtsi:380 */
+			reg = < 0x40017000 0x1000 >;   /* in zephyr/dts/arm/nordic/nrf52840.dtsi:381 */
+			interrupts = < 0x17 0x1 >;     /* in zephyr/dts/arm/nordic/nrf52840.dtsi:382 */
+			status = "okay";               /* in zephyr/dts/arm/nordic/nrf52840.dtsi:383 */
+		};
+
+		/* node '/soc/egu@40018000' defined in zephyr/dts/arm/nordic/nrf52840.dtsi:386 */
+		egu4: swi4: egu@40018000 {
+			compatible = "nordic,nrf-egu",
+			             "nordic,nrf-swi"; /* in zephyr/dts/arm/nordic/nrf52840.dtsi:387 */
+			reg = < 0x40018000 0x1000 >;   /* in zephyr/dts/arm/nordic/nrf52840.dtsi:388 */
+			interrupts = < 0x18 0x1 >;     /* in zephyr/dts/arm/nordic/nrf52840.dtsi:389 */
+			status = "okay";               /* in zephyr/dts/arm/nordic/nrf52840.dtsi:390 */
+		};
+
+		/* node '/soc/egu@40019000' defined in zephyr/dts/arm/nordic/nrf52840.dtsi:393 */
+		egu5: swi5: egu@40019000 {
+			compatible = "nordic,nrf-egu",
+			             "nordic,nrf-swi"; /* in zephyr/dts/arm/nordic/nrf52840.dtsi:394 */
+			reg = < 0x40019000 0x1000 >;   /* in zephyr/dts/arm/nordic/nrf52840.dtsi:395 */
+			interrupts = < 0x19 0x1 >;     /* in zephyr/dts/arm/nordic/nrf52840.dtsi:396 */
+			status = "okay";               /* in zephyr/dts/arm/nordic/nrf52840.dtsi:397 */
+		};
+
+		/* node '/soc/timer@4001a000' defined in zephyr/dts/arm/nordic/nrf52840.dtsi:400 */
+		timer3: timer@4001a000 {
+			compatible = "nordic,nrf-timer"; /* in zephyr/dts/arm/nordic/nrf52840.dtsi:401 */
+			reg = < 0x4001a000 0x1000 >;     /* in zephyr/dts/arm/nordic/nrf52840.dtsi:402 */
+			cc-num = < 0x6 >;                /* in zephyr/dts/arm/nordic/nrf52840.dtsi:403 */
+			max-bit-width = < 0x20 >;        /* in zephyr/dts/arm/nordic/nrf52840.dtsi:404 */
+			interrupts = < 0x1a 0x1 >;       /* in zephyr/dts/arm/nordic/nrf52840.dtsi:405 */
+			prescaler = < 0x0 >;             /* in zephyr/dts/arm/nordic/nrf52840.dtsi:406 */
+			status = "disabled";             /* in zephyr/dts/arm/nordic/nrf52840.dtsi:407 */
+		};
+
+		/* node '/soc/timer@4001b000' defined in zephyr/dts/arm/nordic/nrf52840.dtsi:410 */
+		timer4: timer@4001b000 {
+			compatible = "nordic,nrf-timer"; /* in zephyr/dts/arm/nordic/nrf52840.dtsi:411 */
+			reg = < 0x4001b000 0x1000 >;     /* in zephyr/dts/arm/nordic/nrf52840.dtsi:412 */
+			cc-num = < 0x6 >;                /* in zephyr/dts/arm/nordic/nrf52840.dtsi:413 */
+			max-bit-width = < 0x20 >;        /* in zephyr/dts/arm/nordic/nrf52840.dtsi:414 */
+			interrupts = < 0x1b 0x1 >;       /* in zephyr/dts/arm/nordic/nrf52840.dtsi:415 */
+			prescaler = < 0x0 >;             /* in zephyr/dts/arm/nordic/nrf52840.dtsi:416 */
+			status = "disabled";             /* in zephyr/dts/arm/nordic/nrf52840.dtsi:417 */
+		};
+
+		/* node '/soc/pwm@4001c000' defined in zephyr/dts/arm/nordic/nrf52840.dtsi:420 */
+		pwm0: pwm@4001c000 {
+			compatible = "nordic,nrf-pwm"; /* in zephyr/dts/arm/nordic/nrf52840.dtsi:421 */
+			reg = < 0x4001c000 0x1000 >;   /* in zephyr/dts/arm/nordic/nrf52840.dtsi:422 */
+			interrupts = < 0x1c 0x1 >;     /* in zephyr/dts/arm/nordic/nrf52840.dtsi:423 */
+			#pwm-cells = < 0x3 >;          /* in zephyr/dts/arm/nordic/nrf52840.dtsi:424 */
+			pinctrl-0 = < &pwm0_default >; /* in zephyr/boards/seeed/xiao_ble/xiao_ble_common.dtsi:103 */
+			pinctrl-1 = < &pwm0_sleep >;   /* in zephyr/boards/seeed/xiao_ble/xiao_ble_common.dtsi:104 */
+			pinctrl-names = "default",
+			                "sleep";       /* in zephyr/boards/seeed/xiao_ble/xiao_ble_common.dtsi:105 */
+			status = "okay";               /* in zephyr/boards/seeed/xiao_ble/xiao_ble_common.dtsi:106 */
+			phandle = < 0x14 >;            /* in zephyr/boards/seeed/xiao_ble/xiao_ble_common.dtsi:41 */
+		};
+
+		/* node '/soc/pdm@4001d000' defined in zephyr/dts/arm/nordic/nrf52840.dtsi:428 */
+		pdm0: pdm@4001d000 {
+			compatible = "nordic,nrf-pdm"; /* in zephyr/dts/arm/nordic/nrf52840.dtsi:429 */
+			reg = < 0x4001d000 0x1000 >;   /* in zephyr/dts/arm/nordic/nrf52840.dtsi:430 */
+			interrupts = < 0x1d 0x1 >;     /* in zephyr/dts/arm/nordic/nrf52840.dtsi:431 */
+			status = "disabled";           /* in zephyr/dts/arm/nordic/nrf52840.dtsi:432 */
+			pinctrl-0 = < &pdm0_default >; /* in zephyr/boards/seeed/xiao_ble/xiao_ble_nrf52840_sense.dts:49 */
+			pinctrl-1 = < &pdm0_sleep >;   /* in zephyr/boards/seeed/xiao_ble/xiao_ble_nrf52840_sense.dts:50 */
+			pinctrl-names = "default",
+			                "sleep";       /* in zephyr/boards/seeed/xiao_ble/xiao_ble_nrf52840_sense.dts:51 */
+			clock-source = "PCLK32M";      /* in zephyr/boards/seeed/xiao_ble/xiao_ble_nrf52840_sense.dts:52 */
+		};
+
+		/* node '/soc/acl@4001e000' defined in zephyr/dts/arm/nordic/nrf52840.dtsi:435 */
+		acl: acl@4001e000 {
+			compatible = "nordic,nrf-acl"; /* in zephyr/dts/arm/nordic/nrf52840.dtsi:436 */
+			reg = < 0x4001e000 0x1000 >;   /* in zephyr/dts/arm/nordic/nrf52840.dtsi:437 */
+			status = "okay";               /* in zephyr/dts/arm/nordic/nrf52840.dtsi:438 */
+		};
+
+		/* node '/soc/flash-controller@4001e000' defined in zephyr/dts/arm/nordic/nrf52840.dtsi:441 */
+		flash_controller: flash-controller@4001e000 {
+			compatible = "nordic,nrf52-flash-controller"; /* in zephyr/dts/arm/nordic/nrf52840.dtsi:442 */
+			reg = < 0x4001e000 0x1000 >;                  /* in zephyr/dts/arm/nordic/nrf52840.dtsi:443 */
+			ranges;                                       /* in zephyr/dts/arm/nordic/nrf52840.dtsi:444 */
+			partial-erase;                                /* in zephyr/dts/arm/nordic/nrf52840.dtsi:445 */
+			#address-cells = < 0x1 >;                     /* in zephyr/dts/arm/nordic/nrf52840.dtsi:446 */
+			#size-cells = < 0x1 >;                        /* in zephyr/dts/arm/nordic/nrf52840.dtsi:447 */
+
+			/* node '/soc/flash-controller@4001e000/flash@0' defined in zephyr/dts/arm/nordic/nrf52840.dtsi:449 */
+			flash0: flash@0 {
+				compatible = "soc-nv-flash";   /* in zephyr/dts/arm/nordic/nrf52840.dtsi:450 */
+				reg = < 0x0 0x100000 >;        /* in zephyr/dts/arm/nordic/nrf52840.dtsi:451 */
+				ranges = < 0x0 0x0 0x100000 >; /* in zephyr/dts/arm/nordic/nrf52840.dtsi:452 */
+				erase-block-size = < 0x1000 >; /* in zephyr/dts/arm/nordic/nrf52840.dtsi:453 */
+				write-block-size = < 0x4 >;    /* in zephyr/dts/arm/nordic/nrf52840.dtsi:454 */
+				#address-cells = < 0x1 >;      /* in zephyr/dts/arm/nordic/nrf52840.dtsi:455 */
+				#size-cells = < 0x1 >;         /* in zephyr/dts/arm/nordic/nrf52840.dtsi:456 */
+				status = "okay";               /* in zephyr/dts/arm/nordic/nrf52840.dtsi:457 */
+
+				/* node '/soc/flash-controller@4001e000/flash@0/partitions' defined in zephyr/dts/vendor/nordic/nrf52840_partition_uf2_sdv7.dtsi:26 */
+				partitions {
+					ranges;                   /* in zephyr/dts/vendor/nordic/nrf52840_partition_uf2_sdv7.dtsi:27 */
+					#address-cells = < 0x1 >; /* in zephyr/dts/vendor/nordic/nrf52840_partition_uf2_sdv7.dtsi:28 */
+					#size-cells = < 0x1 >;    /* in zephyr/dts/vendor/nordic/nrf52840_partition_uf2_sdv7.dtsi:29 */
+
+					/* node '/soc/flash-controller@4001e000/flash@0/partitions/partition@0' defined in zephyr/dts/vendor/nordic/nrf52840_partition_uf2_sdv7.dtsi:31 */
+					reserved_partition_0: partition@0 {
+						compatible = "zephyr,mapped-partition"; /* in zephyr/dts/vendor/nordic/nrf52840_partition_uf2_sdv7.dtsi:32 */
+						reg = < 0x0 0x27000 >;                  /* in zephyr/dts/vendor/nordic/nrf52840_partition_uf2_sdv7.dtsi:33 */
+						label = "SoftDevice";                   /* in zephyr/dts/vendor/nordic/nrf52840_partition_uf2_sdv7.dtsi:34 */
+						read-only;                              /* in zephyr/dts/vendor/nordic/nrf52840_partition_uf2_sdv7.dtsi:35 */
+					};
+
+					/* node '/soc/flash-controller@4001e000/flash@0/partitions/partition@27000' defined in zephyr/dts/vendor/nordic/nrf52840_partition_uf2_sdv7.dtsi:38 */
+					code_partition: partition@27000 {
+						compatible = "zephyr,mapped-partition"; /* in zephyr/dts/vendor/nordic/nrf52840_partition_uf2_sdv7.dtsi:39 */
+						reg = < 0x27000 0xc5000 >;              /* in zephyr/dts/vendor/nordic/nrf52840_partition_uf2_sdv7.dtsi:40 */
+						label = "Application";                  /* in zephyr/dts/vendor/nordic/nrf52840_partition_uf2_sdv7.dtsi:41 */
+					};
+
+					/* node '/soc/flash-controller@4001e000/flash@0/partitions/partition@ec000' defined in zephyr/dts/vendor/nordic/nrf52840_partition_uf2_sdv7.dtsi:44 */
+					storage_partition: partition@ec000 {
+						compatible = "zephyr,mapped-partition"; /* in zephyr/dts/vendor/nordic/nrf52840_partition_uf2_sdv7.dtsi:45 */
+						reg = < 0xec000 0x8000 >;               /* in zephyr/dts/vendor/nordic/nrf52840_partition_uf2_sdv7.dtsi:46 */
+						label = "Storage";                      /* in zephyr/dts/vendor/nordic/nrf52840_partition_uf2_sdv7.dtsi:47 */
+					};
+
+					/* node '/soc/flash-controller@4001e000/flash@0/partitions/partition@f4000' defined in zephyr/dts/vendor/nordic/nrf52840_partition_uf2_sdv7.dtsi:50 */
+					boot_partition: partition@f4000 {
+						compatible = "zephyr,mapped-partition"; /* in zephyr/dts/vendor/nordic/nrf52840_partition_uf2_sdv7.dtsi:51 */
+						reg = < 0xf4000 0xc000 >;               /* in zephyr/dts/vendor/nordic/nrf52840_partition_uf2_sdv7.dtsi:52 */
+						label = "UF2";                          /* in zephyr/dts/vendor/nordic/nrf52840_partition_uf2_sdv7.dtsi:53 */
+						read-only;                              /* in zephyr/dts/vendor/nordic/nrf52840_partition_uf2_sdv7.dtsi:54 */
+					};
+				};
+			};
+		};
+
+		/* node '/soc/ppi@4001f000' defined in zephyr/dts/arm/nordic/nrf52840.dtsi:461 */
+		ppi: ppi@4001f000 {
+			compatible = "nordic,nrf-ppi"; /* in zephyr/dts/arm/nordic/nrf52840.dtsi:462 */
+			reg = < 0x4001f000 0x1000 >;   /* in zephyr/dts/arm/nordic/nrf52840.dtsi:463 */
+			status = "okay";               /* in zephyr/dts/arm/nordic/nrf52840.dtsi:464 */
+		};
+
+		/* node '/soc/mwu@40020000' defined in zephyr/dts/arm/nordic/nrf52840.dtsi:467 */
+		mwu: mwu@40020000 {
+			compatible = "nordic,nrf-mwu"; /* in zephyr/dts/arm/nordic/nrf52840.dtsi:468 */
+			reg = < 0x40020000 0x1000 >;   /* in zephyr/dts/arm/nordic/nrf52840.dtsi:469 */
+			status = "okay";               /* in zephyr/dts/arm/nordic/nrf52840.dtsi:470 */
+		};
+
+		/* node '/soc/pwm@40021000' defined in zephyr/dts/arm/nordic/nrf52840.dtsi:473 */
+		pwm1: pwm@40021000 {
+			compatible = "nordic,nrf-pwm"; /* in zephyr/dts/arm/nordic/nrf52840.dtsi:474 */
+			reg = < 0x40021000 0x1000 >;   /* in zephyr/dts/arm/nordic/nrf52840.dtsi:475 */
+			interrupts = < 0x21 0x1 >;     /* in zephyr/dts/arm/nordic/nrf52840.dtsi:476 */
+			#pwm-cells = < 0x3 >;          /* in zephyr/dts/arm/nordic/nrf52840.dtsi:477 */
+			status = "disabled";           /* in zephyr/dts/arm/nordic/nrf52840.dtsi:478 */
+		};
+
+		/* node '/soc/pwm@40022000' defined in zephyr/dts/arm/nordic/nrf52840.dtsi:481 */
+		pwm2: pwm@40022000 {
+			compatible = "nordic,nrf-pwm"; /* in zephyr/dts/arm/nordic/nrf52840.dtsi:482 */
+			reg = < 0x40022000 0x1000 >;   /* in zephyr/dts/arm/nordic/nrf52840.dtsi:483 */
+			interrupts = < 0x22 0x1 >;     /* in zephyr/dts/arm/nordic/nrf52840.dtsi:484 */
+			#pwm-cells = < 0x3 >;          /* in zephyr/dts/arm/nordic/nrf52840.dtsi:485 */
+			status = "disabled";           /* in zephyr/dts/arm/nordic/nrf52840.dtsi:486 */
+		};
+
+		/* node '/soc/spi@40023000' defined in zephyr/dts/arm/nordic/nrf52840.dtsi:489 */
+		spi2: xiao_spi: spi@40023000 {
+			reg = < 0x40023000 0x1000 >;    /* in zephyr/dts/arm/nordic/nrf52840.dtsi:498 */
+			#address-cells = < 0x1 >;       /* in zephyr/dts/arm/nordic/nrf52840.dtsi:499 */
+			#size-cells = < 0x0 >;          /* in zephyr/dts/arm/nordic/nrf52840.dtsi:500 */
+			interrupts = < 0x23 0x1 >;      /* in zephyr/dts/arm/nordic/nrf52840.dtsi:501 */
+			max-frequency = < 0x7a1200 >;   /* in zephyr/dts/arm/nordic/nrf52840.dtsi:502 */
+			easydma-maxcnt-bits = < 0x10 >; /* in zephyr/dts/arm/nordic/nrf52840.dtsi:503 */
+			compatible = "nordic,nrf-spi";  /* in zephyr/boards/seeed/xiao_ble/xiao_ble_common.dtsi:110 */
+			pinctrl-0 = < &spi2_default >;  /* in zephyr/boards/seeed/xiao_ble/xiao_ble_common.dtsi:111 */
+			pinctrl-1 = < &spi2_sleep >;    /* in zephyr/boards/seeed/xiao_ble/xiao_ble_common.dtsi:112 */
+			pinctrl-names = "default",
+			                "sleep";        /* in zephyr/boards/seeed/xiao_ble/xiao_ble_common.dtsi:113 */
+			status = "okay";                /* in zephyr/boards/seeed/xiao_ble/xiao_ble_common.dtsi:114 */
+		};
+
+		/* node '/soc/rtc@40024000' defined in zephyr/dts/arm/nordic/nrf52840.dtsi:507 */
+		rtc2: rtc@40024000 {
+			compatible = "nordic,nrf-rtc"; /* in zephyr/dts/arm/nordic/nrf52840.dtsi:508 */
+			reg = < 0x40024000 0x1000 >;   /* in zephyr/dts/arm/nordic/nrf52840.dtsi:509 */
+			cc-num = < 0x4 >;              /* in zephyr/dts/arm/nordic/nrf52840.dtsi:510 */
+			interrupts = < 0x24 0x1 >;     /* in zephyr/dts/arm/nordic/nrf52840.dtsi:511 */
+			clock-frequency = < 0x8000 >;  /* in zephyr/dts/arm/nordic/nrf52840.dtsi:512 */
+			prescaler = < 0x1 >;           /* in zephyr/dts/arm/nordic/nrf52840.dtsi:513 */
+			status = "disabled";           /* in zephyr/dts/arm/nordic/nrf52840.dtsi:514 */
+		};
+
+		/* node '/soc/i2s@40025000' defined in zephyr/dts/arm/nordic/nrf52840.dtsi:517 */
+		i2s0: i2s@40025000 {
+			compatible = "nordic,nrf-i2s"; /* in zephyr/dts/arm/nordic/nrf52840.dtsi:518 */
+			reg = < 0x40025000 0x1000 >;   /* in zephyr/dts/arm/nordic/nrf52840.dtsi:519 */
+			#address-cells = < 0x1 >;      /* in zephyr/dts/arm/nordic/nrf52840.dtsi:520 */
+			#size-cells = < 0x0 >;         /* in zephyr/dts/arm/nordic/nrf52840.dtsi:521 */
+			interrupts = < 0x25 0x1 >;     /* in zephyr/dts/arm/nordic/nrf52840.dtsi:522 */
+			status = "disabled";           /* in zephyr/dts/arm/nordic/nrf52840.dtsi:523 */
+		};
+
+		/* node '/soc/usbd@40027000' defined in zephyr/dts/arm/nordic/nrf52840.dtsi:526 */
+		usbd: zephyr_udc0: usbd@40027000 {
+			reg = < 0x40027000 0x1000 >;    /* in zephyr/dts/arm/nordic/nrf52840.dtsi:528 */
+			interrupts = < 0x27 0x1 >;      /* in zephyr/dts/arm/nordic/nrf52840.dtsi:529 */
+			num-bidir-endpoints = < 0x1 >;  /* in zephyr/dts/arm/nordic/nrf52840.dtsi:530 */
+			num-in-endpoints = < 0x7 >;     /* in zephyr/dts/arm/nordic/nrf52840.dtsi:531 */
+			num-out-endpoints = < 0x7 >;    /* in zephyr/dts/arm/nordic/nrf52840.dtsi:532 */
+			num-isoin-endpoints = < 0x1 >;  /* in zephyr/dts/arm/nordic/nrf52840.dtsi:533 */
+			num-isoout-endpoints = < 0x1 >; /* in zephyr/dts/arm/nordic/nrf52840.dtsi:534 */
+			compatible = "nordic,nrf-usbd"; /* in zephyr/boards/seeed/xiao_ble/xiao_ble_common.dtsi:144 */
+			status = "okay";                /* in zephyr/boards/seeed/xiao_ble/xiao_ble_common.dtsi:145 */
+
+			/* node '/soc/usbd@40027000/board_cdc_acm_uart' defined in zephyr/boards/common/usb/cdc_acm_serial.dtsi:18 */
+			board_cdc_acm_uart: board_cdc_acm_uart {
+				compatible = "zephyr,cdc-acm-uart"; /* in zephyr/boards/common/usb/cdc_acm_serial.dtsi:19 */
+			};
+		};
+
+		/* node '/soc/uart@40028000' defined in zephyr/dts/arm/nordic/nrf52840.dtsi:538 */
+		uart1: uart@40028000 {
+			compatible = "nordic,nrf-uarte"; /* in zephyr/dts/arm/nordic/nrf52840.dtsi:539 */
+			reg = < 0x40028000 0x1000 >;     /* in zephyr/dts/arm/nordic/nrf52840.dtsi:540 */
+			interrupts = < 0x28 0x1 >;       /* in zephyr/dts/arm/nordic/nrf52840.dtsi:541 */
+			status = "disabled";             /* in zephyr/dts/arm/nordic/nrf52840.dtsi:542 */
+		};
+
+		/* node '/soc/qspi@40029000' defined in zephyr/dts/arm/nordic/nrf52840.dtsi:545 */
+		qspi: qspi@40029000 {
+			compatible = "nordic,nrf-qspi"; /* in zephyr/dts/arm/nordic/nrf52840.dtsi:546 */
+			reg = < 0x40029000 0x1000 >,
+			      < 0x12000000 0x8000000 >; /* in zephyr/dts/arm/nordic/nrf52840.dtsi:547 */
+			#address-cells = < 0x1 >;       /* in zephyr/dts/arm/nordic/nrf52840.dtsi:548 */
+			#size-cells = < 0x0 >;          /* in zephyr/dts/arm/nordic/nrf52840.dtsi:549 */
+			reg-names = "qspi",
+			            "qspi_mm";          /* in zephyr/dts/arm/nordic/nrf52840.dtsi:550 */
+			interrupts = < 0x29 0x1 >;      /* in zephyr/dts/arm/nordic/nrf52840.dtsi:551 */
+			pinctrl-0 = < &qspi_default >;  /* in zephyr/boards/seeed/xiao_ble/xiao_ble_common.dtsi:118 */
+			pinctrl-1 = < &qspi_sleep >;    /* in zephyr/boards/seeed/xiao_ble/xiao_ble_common.dtsi:119 */
+			pinctrl-names = "default",
+			                "sleep";        /* in zephyr/boards/seeed/xiao_ble/xiao_ble_common.dtsi:120 */
+			status = "okay";                /* in zephyr/boards/seeed/xiao_ble/xiao_ble_common.dtsi:121 */
+
+			/* node '/soc/qspi@40029000/p25q16h@0' defined in zephyr/boards/seeed/xiao_ble/xiao_ble_common.dtsi:123 */
+			p25q16h: p25q16h@0 {
+				compatible = "nordic,qspi-nor";                                                               /* in zephyr/boards/seeed/xiao_ble/xiao_ble_common.dtsi:124 */
+				reg = < 0x0 >;                                                                                /* in zephyr/boards/seeed/xiao_ble/xiao_ble_common.dtsi:125 */
+				sck-frequency = < 0x632ea00 >;                                                                /* in zephyr/boards/seeed/xiao_ble/xiao_ble_common.dtsi:126 */
+				quad-enable-requirements = "S2B1v1";                                                          /* in zephyr/boards/seeed/xiao_ble/xiao_ble_common.dtsi:127 */
+				jedec-id = [ 85 60 15 ];                                                                      /* in zephyr/boards/seeed/xiao_ble/xiao_ble_common.dtsi:128 */
+				sfdp-bfp = [ E5 20 F1 FF FF FF FF 00 44 EB 08 6B 08 3B 80 BB EE FF FF FF FF FF 00 FF FF FF 00
+				             FF 0C 20 0F 52 10 D8 08 81 ];                                                    /* in zephyr/boards/seeed/xiao_ble/xiao_ble_common.dtsi:129 */
+				size = < 0x1000000 >;                                                                         /* in zephyr/boards/seeed/xiao_ble/xiao_ble_common.dtsi:132 */
+				has-dpd;                                                                                      /* in zephyr/boards/seeed/xiao_ble/xiao_ble_common.dtsi:133 */
+				t-enter-dpd = < 0xbb8 >;                                                                      /* in zephyr/boards/seeed/xiao_ble/xiao_ble_common.dtsi:134 */
+				t-exit-dpd = < 0x1f40 >;                                                                      /* in zephyr/boards/seeed/xiao_ble/xiao_ble_common.dtsi:135 */
+			};
+		};
+
+		/* node '/soc/pwm@4002d000' defined in zephyr/dts/arm/nordic/nrf52840.dtsi:555 */
+		pwm3: pwm@4002d000 {
+			compatible = "nordic,nrf-pwm"; /* in zephyr/dts/arm/nordic/nrf52840.dtsi:556 */
+			reg = < 0x4002d000 0x1000 >;   /* in zephyr/dts/arm/nordic/nrf52840.dtsi:557 */
+			interrupts = < 0x2d 0x1 >;     /* in zephyr/dts/arm/nordic/nrf52840.dtsi:558 */
+			#pwm-cells = < 0x3 >;          /* in zephyr/dts/arm/nordic/nrf52840.dtsi:559 */
+			status = "disabled";           /* in zephyr/dts/arm/nordic/nrf52840.dtsi:560 */
+		};
+
+		/* node '/soc/spi@4002f000' defined in zephyr/dts/arm/nordic/nrf52840.dtsi:563 */
+		spi3: spi@4002f000 {
+			compatible = "nordic,nrf-spim"; /* in zephyr/dts/arm/nordic/nrf52840.dtsi:564 */
+			reg = < 0x4002f000 0x1000 >;    /* in zephyr/dts/arm/nordic/nrf52840.dtsi:565 */
+			#address-cells = < 0x1 >;       /* in zephyr/dts/arm/nordic/nrf52840.dtsi:566 */
+			#size-cells = < 0x0 >;          /* in zephyr/dts/arm/nordic/nrf52840.dtsi:567 */
+			interrupts = < 0x2f 0x1 >;      /* in zephyr/dts/arm/nordic/nrf52840.dtsi:568 */
+			max-frequency = < 0x1e84800 >;  /* in zephyr/dts/arm/nordic/nrf52840.dtsi:569 */
+			easydma-maxcnt-bits = < 0x10 >; /* in zephyr/dts/arm/nordic/nrf52840.dtsi:570 */
+			rx-delay-supported;             /* in zephyr/dts/arm/nordic/nrf52840.dtsi:571 */
+			rx-delay = < 0x2 >;             /* in zephyr/dts/arm/nordic/nrf52840.dtsi:572 */
+			status = "disabled";            /* in zephyr/dts/arm/nordic/nrf52840.dtsi:573 */
+		};
+
+		/* node '/soc/gpio@50000000' defined in zephyr/dts/arm/nordic/nrf52840.dtsi:576 */
+		gpio0: gpio@50000000 {
+			compatible = "nordic,nrf-gpio";              /* in zephyr/dts/arm/nordic/nrf52840.dtsi:577 */
+			reg = < 0x50000000 0x200 0x50000500 0x300 >; /* in zephyr/dts/arm/nordic/nrf52840.dtsi:578 */
+			gpio-controller;                             /* in zephyr/dts/arm/nordic/nrf52840.dtsi:580 */
+			#gpio-cells = < 0x2 >;                       /* in zephyr/dts/arm/nordic/nrf52840.dtsi:581 */
+			port = < 0x0 >;                              /* in zephyr/dts/arm/nordic/nrf52840.dtsi:582 */
+			gpiote-instance = < &gpiote >;               /* in zephyr/dts/arm/nordic/nrf52840.dtsi:583 */
+			status = "okay";                             /* in zephyr/boards/seeed/xiao_ble/xiao_ble_common.dtsi:77 */
+			phandle = < 0x6 >;                           /* in zephyr/boards/seeed/xiao_ble/xiao_ble_nrf52840_sense.dts:43 */
+		};
+
+		/* node '/soc/gpio@50000300' defined in zephyr/dts/arm/nordic/nrf52840.dtsi:587 */
+		gpio1: gpio@50000300 {
+			compatible = "nordic,nrf-gpio";              /* in zephyr/dts/arm/nordic/nrf52840.dtsi:588 */
+			reg = < 0x50000300 0x200 0x50000800 0x300 >; /* in zephyr/dts/arm/nordic/nrf52840.dtsi:589 */
+			gpio-controller;                             /* in zephyr/dts/arm/nordic/nrf52840.dtsi:591 */
+			#gpio-cells = < 0x2 >;                       /* in zephyr/dts/arm/nordic/nrf52840.dtsi:592 */
+			ngpios = < 0x10 >;                           /* in zephyr/dts/arm/nordic/nrf52840.dtsi:593 */
+			port = < 0x1 >;                              /* in zephyr/dts/arm/nordic/nrf52840.dtsi:594 */
+			gpiote-instance = < &gpiote >;               /* in zephyr/dts/arm/nordic/nrf52840.dtsi:595 */
+			status = "okay";                             /* in zephyr/boards/seeed/xiao_ble/xiao_ble_common.dtsi:81 */
+			phandle = < 0x13 >;                          /* in zephyr/boards/seeed/xiao_ble/seeed_xiao_connector.dtsi:14 */
+		};
+
+		/* node '/soc/crypto@5002a000' defined in zephyr/dts/arm/nordic/nrf52840.dtsi:599 */
+		cryptocell: crypto@5002a000 {
+			compatible = "arm,cryptocell-310"; /* in zephyr/dts/arm/nordic/nrf52840.dtsi:600 */
+			reg = < 0x5002a000 0x1000 >,
+			      < 0x5002b000 0x1000 >;       /* in zephyr/dts/arm/nordic/nrf52840.dtsi:601 */
+			reg-names = "wrapper",
+			            "core";                /* in zephyr/dts/arm/nordic/nrf52840.dtsi:602 */
+			interrupts = < 0x2a 0x1 >;         /* in zephyr/dts/arm/nordic/nrf52840.dtsi:603 */
+			status = "disabled";               /* in zephyr/dts/arm/nordic/nrf52840.dtsi:604 */
+		};
+	};
+
+	/* node '/pin-controller' defined in zephyr/dts/vendor/nordic/nrf_common.dtsi:26 */
+	pinctrl: pin-controller {
+		compatible = "nordic,nrf-pinctrl"; /* in zephyr/dts/vendor/nordic/nrf_common.dtsi:31 */
+
+		/* node '/pin-controller/uart0_default' defined in zephyr/boards/seeed/xiao_ble/xiao_ble-pinctrl.dtsi:7 */
+		uart0_default: uart0_default {
+			phandle = < 0x2 >; /* in zephyr/boards/seeed/xiao_ble/xiao_ble_common.dtsi:87 */
+
+			/* node '/pin-controller/uart0_default/group1' defined in zephyr/boards/seeed/xiao_ble/xiao_ble-pinctrl.dtsi:8 */
+			group1 {
+				psels = < 0x2b >; /* in zephyr/boards/seeed/xiao_ble/xiao_ble-pinctrl.dtsi:9 */
+			};
+
+			/* node '/pin-controller/uart0_default/group2' defined in zephyr/boards/seeed/xiao_ble/xiao_ble-pinctrl.dtsi:12 */
+			group2 {
+				psels = < 0x100002c >; /* in zephyr/boards/seeed/xiao_ble/xiao_ble-pinctrl.dtsi:13 */
+				bias-pull-up;          /* in zephyr/boards/seeed/xiao_ble/xiao_ble-pinctrl.dtsi:14 */
+			};
+		};
+
+		/* node '/pin-controller/uart0_sleep' defined in zephyr/boards/seeed/xiao_ble/xiao_ble-pinctrl.dtsi:18 */
+		uart0_sleep: uart0_sleep {
+			phandle = < 0x3 >; /* in zephyr/boards/seeed/xiao_ble/xiao_ble_common.dtsi:88 */
+
+			/* node '/pin-controller/uart0_sleep/group1' defined in zephyr/boards/seeed/xiao_ble/xiao_ble-pinctrl.dtsi:19 */
+			group1 {
+				psels = < 0x2b >,
+				        < 0x100002c >; /* in zephyr/boards/seeed/xiao_ble/xiao_ble-pinctrl.dtsi:20 */
+				low-power-enable;      /* in zephyr/boards/seeed/xiao_ble/xiao_ble-pinctrl.dtsi:22 */
+			};
+		};
+
+		/* node '/pin-controller/i2c0_default' defined in zephyr/boards/seeed/xiao_ble/xiao_ble-pinctrl.dtsi:26 */
+		i2c0_default: i2c0_default {
+			phandle = < 0x4 >; /* in zephyr/boards/seeed/xiao_ble/xiao_ble_nrf52840_sense.dts:33 */
+
+			/* node '/pin-controller/i2c0_default/group1' defined in zephyr/boards/seeed/xiao_ble/xiao_ble-pinctrl.dtsi:27 */
+			group1 {
+				psels = < 0xc000007 >,
+				        < 0xb00001b >; /* in zephyr/boards/seeed/xiao_ble/xiao_ble-pinctrl.dtsi:28 */
+			};
+		};
+
+		/* node '/pin-controller/i2c0_sleep' defined in zephyr/boards/seeed/xiao_ble/xiao_ble-pinctrl.dtsi:33 */
+		i2c0_sleep: i2c0_sleep {
+			phandle = < 0x5 >; /* in zephyr/boards/seeed/xiao_ble/xiao_ble_nrf52840_sense.dts:34 */
+
+			/* node '/pin-controller/i2c0_sleep/group1' defined in zephyr/boards/seeed/xiao_ble/xiao_ble-pinctrl.dtsi:34 */
+			group1 {
+				psels = < 0xc000007 >,
+				        < 0xb00001b >; /* in zephyr/boards/seeed/xiao_ble/xiao_ble-pinctrl.dtsi:35 */
+				low-power-enable;      /* in zephyr/boards/seeed/xiao_ble/xiao_ble-pinctrl.dtsi:37 */
+			};
+		};
+
+		/* node '/pin-controller/i2c1_default' defined in zephyr/boards/seeed/xiao_ble/xiao_ble-pinctrl.dtsi:41 */
+		i2c1_default: i2c1_default {
+			phandle = < 0x7 >; /* in zephyr/boards/seeed/xiao_ble/xiao_ble_common.dtsi:95 */
+
+			/* node '/pin-controller/i2c1_default/group1' defined in zephyr/boards/seeed/xiao_ble/xiao_ble-pinctrl.dtsi:42 */
+			group1 {
+				psels = < 0xc000004 >,
+				        < 0xb000005 >; /* in zephyr/boards/seeed/xiao_ble/xiao_ble-pinctrl.dtsi:43 */
+			};
+		};
+
+		/* node '/pin-controller/i2c1_sleep' defined in zephyr/boards/seeed/xiao_ble/xiao_ble-pinctrl.dtsi:48 */
+		i2c1_sleep: i2c1_sleep {
+			phandle = < 0x8 >; /* in zephyr/boards/seeed/xiao_ble/xiao_ble_common.dtsi:96 */
+
+			/* node '/pin-controller/i2c1_sleep/group1' defined in zephyr/boards/seeed/xiao_ble/xiao_ble-pinctrl.dtsi:49 */
+			group1 {
+				psels = < 0xc000004 >,
+				        < 0xb000005 >; /* in zephyr/boards/seeed/xiao_ble/xiao_ble-pinctrl.dtsi:50 */
+				low-power-enable;      /* in zephyr/boards/seeed/xiao_ble/xiao_ble-pinctrl.dtsi:52 */
+			};
+		};
+
+		/* node '/pin-controller/pdm0_default' defined in zephyr/boards/seeed/xiao_ble/xiao_ble-pinctrl.dtsi:56 */
+		pdm0_default: pdm0_default {
+			phandle = < 0xb >; /* in zephyr/boards/seeed/xiao_ble/xiao_ble_nrf52840_sense.dts:49 */
+
+			/* node '/pin-controller/pdm0_default/group1' defined in zephyr/boards/seeed/xiao_ble/xiao_ble-pinctrl.dtsi:57 */
+			group1 {
+				psels = < 0x14000020 >,
+				        < 0x15000010 >; /* in zephyr/boards/seeed/xiao_ble/xiao_ble-pinctrl.dtsi:58 */
+			};
+		};
+
+		/* node '/pin-controller/pdm0_sleep' defined in zephyr/boards/seeed/xiao_ble/xiao_ble-pinctrl.dtsi:63 */
+		pdm0_sleep: pdm0_sleep {
+			phandle = < 0xc >; /* in zephyr/boards/seeed/xiao_ble/xiao_ble_nrf52840_sense.dts:50 */
+
+			/* node '/pin-controller/pdm0_sleep/group1' defined in zephyr/boards/seeed/xiao_ble/xiao_ble-pinctrl.dtsi:64 */
+			group1 {
+				psels = < 0x14000020 >,
+				        < 0x15000010 >; /* in zephyr/boards/seeed/xiao_ble/xiao_ble-pinctrl.dtsi:65 */
+				low-power-enable;       /* in zephyr/boards/seeed/xiao_ble/xiao_ble-pinctrl.dtsi:67 */
+			};
+		};
+
+		/* node '/pin-controller/pwm0_default' defined in zephyr/boards/seeed/xiao_ble/xiao_ble-pinctrl.dtsi:71 */
+		pwm0_default: pwm0_default {
+			phandle = < 0x9 >; /* in zephyr/boards/seeed/xiao_ble/xiao_ble_common.dtsi:103 */
+
+			/* node '/pin-controller/pwm0_default/group1' defined in zephyr/boards/seeed/xiao_ble/xiao_ble-pinctrl.dtsi:72 */
+			group1 {
+				psels = < 0x16000011 >; /* in zephyr/boards/seeed/xiao_ble/xiao_ble-pinctrl.dtsi:73 */
+				nordic,invert;          /* in zephyr/boards/seeed/xiao_ble/xiao_ble-pinctrl.dtsi:74 */
+			};
+		};
+
+		/* node '/pin-controller/pwm0_sleep' defined in zephyr/boards/seeed/xiao_ble/xiao_ble-pinctrl.dtsi:78 */
+		pwm0_sleep: pwm0_sleep {
+			phandle = < 0xa >; /* in zephyr/boards/seeed/xiao_ble/xiao_ble_common.dtsi:104 */
+
+			/* node '/pin-controller/pwm0_sleep/group1' defined in zephyr/boards/seeed/xiao_ble/xiao_ble-pinctrl.dtsi:79 */
+			group1 {
+				psels = < 0x16000011 >; /* in zephyr/boards/seeed/xiao_ble/xiao_ble-pinctrl.dtsi:80 */
+				low-power-enable;       /* in zephyr/boards/seeed/xiao_ble/xiao_ble-pinctrl.dtsi:81 */
+			};
+		};
+
+		/* node '/pin-controller/spi2_default' defined in zephyr/boards/seeed/xiao_ble/xiao_ble-pinctrl.dtsi:85 */
+		spi2_default: spi2_default {
+			phandle = < 0xd >; /* in zephyr/boards/seeed/xiao_ble/xiao_ble_common.dtsi:111 */
+
+			/* node '/pin-controller/spi2_default/group1' defined in zephyr/boards/seeed/xiao_ble/xiao_ble-pinctrl.dtsi:86 */
+			group1 {
+				psels = < 0x400002d >,
+				        < 0x500002f >,
+				        < 0x600002e >; /* in zephyr/boards/seeed/xiao_ble/xiao_ble-pinctrl.dtsi:87 */
+			};
+		};
+
+		/* node '/pin-controller/spi2_sleep' defined in zephyr/boards/seeed/xiao_ble/xiao_ble-pinctrl.dtsi:93 */
+		spi2_sleep: spi2_sleep {
+			phandle = < 0xe >; /* in zephyr/boards/seeed/xiao_ble/xiao_ble_common.dtsi:112 */
+
+			/* node '/pin-controller/spi2_sleep/group1' defined in zephyr/boards/seeed/xiao_ble/xiao_ble-pinctrl.dtsi:94 */
+			group1 {
+				psels = < 0x400002d >,
+				        < 0x500002f >,
+				        < 0x600002e >; /* in zephyr/boards/seeed/xiao_ble/xiao_ble-pinctrl.dtsi:95 */
+				low-power-enable;      /* in zephyr/boards/seeed/xiao_ble/xiao_ble-pinctrl.dtsi:98 */
+			};
+		};
+
+		/* node '/pin-controller/spi3_default' defined in zephyr/boards/seeed/xiao_ble/xiao_ble-pinctrl.dtsi:102 */
+		spi3_default: spi3_default {
+
+			/* node '/pin-controller/spi3_default/group1' defined in zephyr/boards/seeed/xiao_ble/xiao_ble-pinctrl.dtsi:103 */
+			group1 {
+				psels = < 0x4000015 >,
+				        < 0x5000014 >,
+				        < 0x6000018 >; /* in zephyr/boards/seeed/xiao_ble/xiao_ble-pinctrl.dtsi:104 */
+			};
+		};
+
+		/* node '/pin-controller/spi3_sleep' defined in zephyr/boards/seeed/xiao_ble/xiao_ble-pinctrl.dtsi:110 */
+		spi3_sleep: spi3_sleep {
+
+			/* node '/pin-controller/spi3_sleep/group1' defined in zephyr/boards/seeed/xiao_ble/xiao_ble-pinctrl.dtsi:111 */
+			group1 {
+				psels = < 0x4000015 >,
+				        < 0x5000014 >,
+				        < 0x6000018 >; /* in zephyr/boards/seeed/xiao_ble/xiao_ble-pinctrl.dtsi:112 */
+				low-power-enable;      /* in zephyr/boards/seeed/xiao_ble/xiao_ble-pinctrl.dtsi:115 */
+			};
+		};
+
+		/* node '/pin-controller/qspi_default' defined in zephyr/boards/seeed/xiao_ble/xiao_ble-pinctrl.dtsi:119 */
+		qspi_default: qspi_default {
+			phandle = < 0xf >; /* in zephyr/boards/seeed/xiao_ble/xiao_ble_common.dtsi:118 */
+
+			/* node '/pin-controller/qspi_default/group1' defined in zephyr/boards/seeed/xiao_ble/xiao_ble-pinctrl.dtsi:120 */
+			group1 {
+				psels = < 0x1d000015 >,
+				        < 0x1f000014 >,
+				        < 0x20000018 >,
+				        < 0x21000016 >,
+				        < 0x22000017 >,
+				        < 0x1e000019 >; /* in zephyr/boards/seeed/xiao_ble/xiao_ble-pinctrl.dtsi:121 */
+			};
+		};
+
+		/* node '/pin-controller/qspi_sleep' defined in zephyr/boards/seeed/xiao_ble/xiao_ble-pinctrl.dtsi:130 */
+		qspi_sleep: qspi_sleep {
+			phandle = < 0x10 >; /* in zephyr/boards/seeed/xiao_ble/xiao_ble_common.dtsi:119 */
+
+			/* node '/pin-controller/qspi_sleep/group1' defined in zephyr/boards/seeed/xiao_ble/xiao_ble-pinctrl.dtsi:131 */
+			group1 {
+				psels = < 0x1d000015 >,
+				        < 0x1f000014 >,
+				        < 0x20000018 >,
+				        < 0x21000016 >,
+				        < 0x22000017 >; /* in zephyr/boards/seeed/xiao_ble/xiao_ble-pinctrl.dtsi:132 */
+				low-power-enable;       /* in zephyr/boards/seeed/xiao_ble/xiao_ble-pinctrl.dtsi:137 */
+			};
+
+			/* node '/pin-controller/qspi_sleep/group2' defined in zephyr/boards/seeed/xiao_ble/xiao_ble-pinctrl.dtsi:140 */
+			group2 {
+				psels = < 0x1e000019 >; /* in zephyr/boards/seeed/xiao_ble/xiao_ble-pinctrl.dtsi:141 */
+				low-power-enable;       /* in zephyr/boards/seeed/xiao_ble/xiao_ble-pinctrl.dtsi:142 */
+				bias-pull-up;           /* in zephyr/boards/seeed/xiao_ble/xiao_ble-pinctrl.dtsi:143 */
+			};
+		};
+	};
+
+	/* node '/entropy_bt_hci' defined in zephyr/dts/vendor/nordic/nrf_common.dtsi:34 */
+	rng_hci: entropy_bt_hci {
+		compatible = "zephyr,bt-hci-entropy"; /* in zephyr/dts/vendor/nordic/nrf_common.dtsi:35 */
+		status = "disabled";                  /* in zephyr/dts/vendor/nordic/nrf_common.dtsi:36 */
+	};
+
+	/* node '/sw-pwm' defined in zephyr/dts/vendor/nordic/nrf_common.dtsi:39 */
+	sw_pwm: sw-pwm {
+		compatible = "nordic,nrf-sw-pwm"; /* in zephyr/dts/vendor/nordic/nrf_common.dtsi:40 */
+		generator = < &timer1 >;          /* in zephyr/dts/vendor/nordic/nrf_common.dtsi:41 */
+		clock-prescaler = < 0x0 >;        /* in zephyr/dts/vendor/nordic/nrf_common.dtsi:42 */
+		#pwm-cells = < 0x3 >;             /* in zephyr/dts/vendor/nordic/nrf_common.dtsi:43 */
+		status = "disabled";              /* in zephyr/dts/vendor/nordic/nrf_common.dtsi:44 */
+	};
+
+	/* node '/cpus' defined in zephyr/dts/arm/nordic/nrf52840.dtsi:19 */
+	cpus {
+		#address-cells = < 0x1 >; /* in zephyr/dts/arm/nordic/nrf52840.dtsi:20 */
+		#size-cells = < 0x0 >;    /* in zephyr/dts/arm/nordic/nrf52840.dtsi:21 */
+
+		/* node '/cpus/cpu@0' defined in zephyr/dts/arm/nordic/nrf52840.dtsi:23 */
+		cpu@0 {
+			compatible = "arm,cortex-m4f"; /* in zephyr/dts/arm/nordic/nrf52840.dtsi:24 */
+			reg = < 0x0 >;                 /* in zephyr/dts/arm/nordic/nrf52840.dtsi:25 */
+			device_type = "cpu";           /* in zephyr/dts/arm/nordic/nrf52840.dtsi:26 */
+			#address-cells = < 0x1 >;      /* in zephyr/dts/arm/nordic/nrf52840.dtsi:27 */
+			#size-cells = < 0x1 >;         /* in zephyr/dts/arm/nordic/nrf52840.dtsi:28 */
+
+			/* node '/cpus/cpu@0/itm@e0000000' defined in zephyr/dts/arm/nordic/nrf52840.dtsi:30 */
+			itm: itm@e0000000 {
+				compatible = "arm,armv7m-itm";     /* in zephyr/dts/arm/nordic/nrf52840.dtsi:31 */
+				reg = < 0xe0000000 0x1000 >;       /* in zephyr/dts/arm/nordic/nrf52840.dtsi:32 */
+				swo-ref-frequency = < 0x1e84800 >; /* in zephyr/dts/arm/nordic/nrf52840.dtsi:33 */
+			};
+		};
+	};
+
+	/* node '/clocks' defined in zephyr/dts/arm/nordic/nrf52840.dtsi:38 */
+	clocks {
+
+		/* node '/clocks/hfxo' defined in zephyr/dts/arm/nordic/nrf52840.dtsi:39 */
+		hfxo: hfxo {
+			compatible = "nordic,nrf52-hfxo"; /* in zephyr/dts/arm/nordic/nrf52840.dtsi:40 */
+			clock-frequency = < 0x3d09000 >;  /* in zephyr/dts/arm/nordic/nrf52840.dtsi:41 */
+			startup-time-us = < 0x578 >;      /* in zephyr/dts/arm/nordic/nrf52840.dtsi:42 */
+			#clock-cells = < 0x0 >;           /* in zephyr/dts/arm/nordic/nrf52840.dtsi:43 */
+		};
+	};
+
+	/* node '/connector' defined in zephyr/boards/seeed/xiao_ble/seeed_xiao_connector.dtsi:9 */
+	xiao_d: connector {
+		compatible = "seeed,xiao-gpio";            /* in zephyr/boards/seeed/xiao_ble/seeed_xiao_connector.dtsi:10 */
+		#gpio-cells = < 0x2 >;                     /* in zephyr/boards/seeed/xiao_ble/seeed_xiao_connector.dtsi:11 */
+		gpio-map-mask = < 0xffffffff 0xffffffc0 >; /* in zephyr/boards/seeed/xiao_ble/seeed_xiao_connector.dtsi:12 */
+		gpio-map-pass-thru = < 0x0 0x3f >;         /* in zephyr/boards/seeed/xiao_ble/seeed_xiao_connector.dtsi:13 */
+		gpio-map = < 0x0 0x0 &gpio0 0x2 0x0 >,
+		           < 0x1 0x0 &gpio0 0x3 0x0 >,
+		           < 0x2 0x0 &gpio0 0x1c 0x0 >,
+		           < 0x3 0x0 &gpio0 0x1d 0x0 >,
+		           < 0x4 0x0 &gpio0 0x4 0x0 >,
+		           < 0x5 0x0 &gpio0 0x5 0x0 >,
+		           < 0x6 0x0 &gpio1 0xb 0x0 >,
+		           < 0x7 0x0 &gpio1 0xc 0x0 >,
+		           < 0x8 0x0 &gpio1 0xd 0x0 >,
+		           < 0x9 0x0 &gpio1 0xe 0x0 >,
+		           < 0xa 0x0 &gpio1 0xf 0x0 >;     /* in zephyr/boards/seeed/xiao_ble/seeed_xiao_connector.dtsi:14 */
+	};
+
+	/* node '/leds' defined in zephyr/boards/seeed/xiao_ble/xiao_ble_common.dtsi:18 */
+	leds {
+		compatible = "gpio-leds"; /* in zephyr/boards/seeed/xiao_ble/xiao_ble_common.dtsi:19 */
+
+		/* node '/leds/led_0' defined in zephyr/boards/seeed/xiao_ble/xiao_ble_common.dtsi:21 */
+		led0: led_0 {
+			gpios = < &gpio0 0x1a 0x1 >; /* in zephyr/boards/seeed/xiao_ble/xiao_ble_common.dtsi:22 */
+			label = "Red LED";           /* in zephyr/boards/seeed/xiao_ble/xiao_ble_common.dtsi:23 */
+		};
+
+		/* node '/leds/led_1' defined in zephyr/boards/seeed/xiao_ble/xiao_ble_common.dtsi:26 */
+		led1: led_1 {
+			gpios = < &gpio0 0x1e 0x1 >; /* in zephyr/boards/seeed/xiao_ble/xiao_ble_common.dtsi:27 */
+			label = "Green LED";         /* in zephyr/boards/seeed/xiao_ble/xiao_ble_common.dtsi:28 */
+		};
+
+		/* node '/leds/led_2' defined in zephyr/boards/seeed/xiao_ble/xiao_ble_common.dtsi:31 */
+		led2: led_2 {
+			gpios = < &gpio0 0x6 0x1 >; /* in zephyr/boards/seeed/xiao_ble/xiao_ble_common.dtsi:32 */
+			label = "Blue LED";         /* in zephyr/boards/seeed/xiao_ble/xiao_ble_common.dtsi:33 */
+		};
+	};
+
+	/* node '/pwmleds' defined in zephyr/boards/seeed/xiao_ble/xiao_ble_common.dtsi:37 */
+	pwmleds {
+		compatible = "pwm-leds"; /* in zephyr/boards/seeed/xiao_ble/xiao_ble_common.dtsi:38 */
+
+		/* node '/pwmleds/pwm_led_0' defined in zephyr/boards/seeed/xiao_ble/xiao_ble_common.dtsi:40 */
+		pwm_led0: pwm_led_0 {
+			pwms = < &pwm0 0x0 0x1312d00 0x1 >; /* in zephyr/boards/seeed/xiao_ble/xiao_ble_common.dtsi:41 */
+		};
+	};
+
+	/* node '/msm261d3526hicpm-c-en' defined in zephyr/boards/seeed/xiao_ble/xiao_ble_nrf52840_sense.dts:16 */
+	msm261d3526hicpm-c-en {
+		compatible = "regulator-fixed";           /* in zephyr/boards/seeed/xiao_ble/xiao_ble_nrf52840_sense.dts:17 */
+		enable-gpios = < &gpio1 0xa 0x200 >;      /* in zephyr/boards/seeed/xiao_ble/xiao_ble_nrf52840_sense.dts:18 */
+		regulator-name = "MSM261D3526HICPM-C-EN"; /* in zephyr/boards/seeed/xiao_ble/xiao_ble_nrf52840_sense.dts:19 */
+	};
+
+	/* node '/lsm6ds3tr-c-en' defined in zephyr/boards/seeed/xiao_ble/xiao_ble_nrf52840_sense.dts:22 */
+	lsm6ds3tr-c-en {
+		compatible = "regulator-fixed-sync",
+		             "regulator-fixed";      /* in zephyr/boards/seeed/xiao_ble/xiao_ble_nrf52840_sense.dts:23 */
+		enable-gpios = < &gpio1 0x8 0x200 >; /* in zephyr/boards/seeed/xiao_ble/xiao_ble_nrf52840_sense.dts:24 */
+		regulator-name = "LSM6DS3TR_C_EN";   /* in zephyr/boards/seeed/xiao_ble/xiao_ble_nrf52840_sense.dts:25 */
+		regulator-boot-on;                   /* in zephyr/boards/seeed/xiao_ble/xiao_ble_nrf52840_sense.dts:26 */
+		startup-delay-us = < 0xbb8 >;        /* in zephyr/boards/seeed/xiao_ble/xiao_ble_nrf52840_sense.dts:27 */
+	};
+};

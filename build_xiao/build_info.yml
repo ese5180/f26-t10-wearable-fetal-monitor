@@ -1,0 +1,63 @@
+cmake:
+  application:
+    configuration-dir: '/Users/anjalijathavedam/ESE5180/sonic_squad/peripheral_hr'
+    source-dir: '/Users/anjalijathavedam/ESE5180/sonic_squad/peripheral_hr'
+  board:
+    name: 'xiao_ble'
+    path:
+     - '/Users/anjalijathavedam/ESE5180/sonic_squad/zephyr/boards/seeed/xiao_ble'
+    qualifiers: 'nrf52840/sense'
+    revision: ''
+  devicetree:
+    bindings-dirs:
+     - '/Users/anjalijathavedam/ESE5180/sonic_squad/zephyr/dts/bindings'
+    files:
+     - '/Users/anjalijathavedam/ESE5180/sonic_squad/zephyr/boards/seeed/xiao_ble/xiao_ble_nrf52840_sense.dts'
+    include-dirs:
+     - '/Users/anjalijathavedam/ESE5180/sonic_squad/modules/hal/ambiq/dts'
+     - '/Users/anjalijathavedam/ESE5180/sonic_squad/modules/hal/atmel/include'
+     - '/Users/anjalijathavedam/ESE5180/sonic_squad/modules/hal/bouffalolab/include'
+     - '/Users/anjalijathavedam/ESE5180/sonic_squad/modules/hal/bouffalolab/include/zephyr'
+     - '/Users/anjalijathavedam/ESE5180/sonic_squad/modules/hal/gigadevice/include'
+     - '/Users/anjalijathavedam/ESE5180/sonic_squad/modules/hal/infineon/dts'
+     - '/Users/anjalijathavedam/ESE5180/sonic_squad/modules/hal/microchip/include'
+     - '/Users/anjalijathavedam/ESE5180/sonic_squad/modules/hal/microchip/dts'
+     - '/Users/anjalijathavedam/ESE5180/sonic_squad/modules/hal/nuvoton/dts'
+     - '/Users/anjalijathavedam/ESE5180/sonic_squad/modules/hal/nxp/dts'
+     - '/Users/anjalijathavedam/ESE5180/sonic_squad/modules/hal/stm32/dts'
+     - '/Users/anjalijathavedam/ESE5180/sonic_squad/modules/hal/ti/dts'
+     - '/Users/anjalijathavedam/ESE5180/sonic_squad/zephyr/include'
+     - '/Users/anjalijathavedam/ESE5180/sonic_squad/zephyr/include/zephyr'
+     - '/Users/anjalijathavedam/ESE5180/sonic_squad/zephyr/dts/common'
+     - '/Users/anjalijathavedam/ESE5180/sonic_squad/zephyr/dts/vendor'
+     - '/Users/anjalijathavedam/ESE5180/sonic_squad/zephyr/dts/tricore'
+     - '/Users/anjalijathavedam/ESE5180/sonic_squad/zephyr/dts/rx'
+     - '/Users/anjalijathavedam/ESE5180/sonic_squad/zephyr/dts/x86'
+     - '/Users/anjalijathavedam/ESE5180/sonic_squad/zephyr/dts/xtensa'
+     - '/Users/anjalijathavedam/ESE5180/sonic_squad/zephyr/dts/sparc'
+     - '/Users/anjalijathavedam/ESE5180/sonic_squad/zephyr/dts/riscv'
+     - '/Users/anjalijathavedam/ESE5180/sonic_squad/zephyr/dts/posix'
+     - '/Users/anjalijathavedam/ESE5180/sonic_squad/zephyr/dts/arm64'
+     - '/Users/anjalijathavedam/ESE5180/sonic_squad/zephyr/dts/arm'
+     - '/Users/anjalijathavedam/ESE5180/sonic_squad/zephyr/dts/arc'
+     - '/Users/anjalijathavedam/ESE5180/sonic_squad/zephyr/dts'
+  kconfig:
+    files:
+     - '/Users/anjalijathavedam/ESE5180/sonic_squad/zephyr/boards/seeed/xiao_ble/xiao_ble_nrf52840_sense_defconfig'
+     - '/Users/anjalijathavedam/ESE5180/sonic_squad/peripheral_hr/prj.conf'
+    user-files:
+     - '/Users/anjalijathavedam/ESE5180/sonic_squad/peripheral_hr/prj.conf'
+  toolchain:
+    name: 'zephyr'
+    path: '/Users/anjalijathavedam/zephyr-sdk-1.0.1'
+  vendor-specific:
+    nordic:
+      svdfile: '/Users/anjalijathavedam/ESE5180/sonic_squad/modules/hal/nordic/nrfx/bsp/stable/mdk/nrf52/nrf52840/nrf52840.svd'
+  zephyr:
+    version: '4.5.99'
+    zephyr-base: '/Users/anjalijathavedam/ESE5180/sonic_squad/zephyr'
+version: '0.1.0'
+west:
+  command: '/Users/anjalijathavedam/zephyrproject/.venv/bin/west build -p always -b xiao_ble/nrf52840/sense -d build_xiao peripheral_hr'
+  topdir: '/Users/anjalijathavedam/ESE5180/sonic_squad'
+  version: '1.5.0'
