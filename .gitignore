@@ -3,3 +3,19 @@
 *.pem
 gateway/private.conf
 peripheral_hr/private.conf
+
+# Zephyr generated build directories
+/build/
+/build_*/
+/**/build/
+/**/build_*/
+
+# Local West workspace configuration
+/.west/
+
+# Local Python environment
+/.venv/
+
+# Python caches
+__pycache__/
+*.pyc
