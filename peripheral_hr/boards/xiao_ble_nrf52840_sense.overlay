@@ -6,6 +6,42 @@
 		/* CONFIG_MEMFAULT_NCS_INTERNAL_FLASH_BACKED_COREDUMP (prj.conf) */
 		nordic,memfault-coredump-partition = &memfault_coredump_partition;
 	};
+
+	/* Battery voltage for src/battery.c */
+	zephyr,user {
+		io-channels = <&adc 7>;
+	};
+};
+
+/* Battery voltage divider (1 MOhm / 510 kOhm) on P0.31 = AIN7. The divider's
+ * high resistance needs the 40 us acquisition time.
+ */
+&adc {
+	#address-cells = <1>;
+	#size-cells = <0>;
+
+	channel@7 {
+		reg = <7>;
+		zephyr,gain = "ADC_GAIN_1_6";
+		zephyr,reference = "ADC_REF_INTERNAL";
+		zephyr,acquisition-time = <ADC_ACQ_TIME(ADC_ACQ_TIME_MICROSECONDS, 40)>;
+		zephyr,input-positive = <NRF_SAADC_AIN7>;
+		zephyr,resolution = <12>;
+		/* Average 8 samples to steady the reading */
+		zephyr,oversampling = <8>;
+	};
+};
+
+/* P0.14 (VBAT_ENABLE) is the bottom of the divider: hold it low from boot.
+ * Seeed: never drive it high with a battery attached, or P0.31 goes above
+ * its maximum rating.
+ */
+&gpio0 {
+	vbat-enable-hog {
+		gpio-hog;
+		gpios = <14 GPIO_ACTIVE_HIGH>;
+		output-low;
+	};
 };
 
 #include "xiao_ble_mcuboot_partitions.dtsi"

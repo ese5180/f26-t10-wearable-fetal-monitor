@@ -23,6 +23,8 @@
 
 #include <memfault/metrics/metrics.h>
 
+#include "battery.h"
+
 static bool hrf_ntf_enabled;
 
 static const struct bt_data ad[] = {
@@ -165,26 +167,6 @@ static void auth_cancel(struct bt_conn *conn)
 static struct bt_conn_auth_cb auth_cb_display = {
 	.cancel = auth_cancel,
 };
-
-static void bas_notify(void)
-{
-	int err;
-	uint8_t battery_level = bt_bas_get_battery_level();
-
-	battery_level--;
-
-	if (!battery_level) {
-		battery_level = 100U;
-	}
-
-	/* From NCS peripheral_mds */
-	err = MEMFAULT_METRIC_SET_UNSIGNED(battery_soc_pct, battery_level);
-	if (err) {
-		printk("Failed to set battery_soc_pct memfault metrics (err %d)\n", err);
-	}
-
-	bt_bas_set_battery_level(battery_level);
-}
 
 static void hrs_notify(void)
 {
@@ -379,8 +361,8 @@ int main(void)
 		/* Heartrate measurements simulation */
 		hrs_notify();
 
-		/* Battery level simulation */
-		bas_notify();
+		/* Battery level (battery_soc_pct comes from src/battery.c) */
+		battery_poll();
 
 		if (atomic_test_and_clear_bit(state, STATE_CONNECTED)) {
 			/* Connected callback executed */
