@@ -3,6 +3,8 @@
 / {
 	chosen {
 		zephyr,code-partition = &slot0_partition;
+		/* CONFIG_MEMFAULT_NCS_INTERNAL_FLASH_BACKED_COREDUMP (prj.conf) */
+		nordic,memfault-coredump-partition = &memfault_coredump_partition;
 	};
 };
 

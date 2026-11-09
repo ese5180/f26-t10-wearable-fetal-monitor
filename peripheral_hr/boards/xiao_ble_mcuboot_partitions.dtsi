@@ -12,8 +12,13 @@
  *   0x00000 MBR + SoftDevice area (unused, kept)  156 KB  (board default)
  *   0x27000 MCUboot                                48 KB
  *   0x33000 slot0 (running image)                 740 KB
- *   0xec000 storage (settings: bonds)              32 KB  (board default)
+ *   0xec000 storage (settings: bonds)              16 KB  (board default: 32 KB)
+ *   0xf0000 Memfault coredump                      16 KB
  *   0xf4000 UF2 bootloader                         48 KB  (board default)
+ *
+ * Coredumps go to flash because the default RAM (.noinit) storage didn't
+ * survive the reset (most likely overwritten by the UF2 bootloader, which
+ * runs before MCUboot on every reset).
  *
  * External QSPI P25Q16H (2 MB):
  *   0x00000 slot1 (update staging)                740 KB
@@ -24,6 +29,7 @@
  */
 /delete-node/ &code_partition;
 /delete-node/ &boot_partition;
+/delete-node/ &storage_partition;
 
 &flash0 {
 	partitions {
@@ -35,6 +41,16 @@
 		slot0_partition: partition@33000 {
 			label = "image-0";
 			reg = <0x00033000 0x000b9000>;
+		};
+
+		storage_partition: partition@ec000 {
+			label = "Storage";
+			reg = <0x000ec000 0x00004000>;
+		};
+
+		memfault_coredump_partition: partition@f0000 {
+			label = "memfault_coredump_partition";
+			reg = <0x000f0000 0x00004000>;
 		};
 
 		uf2_partition: partition@f4000 {

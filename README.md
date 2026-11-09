@@ -340,7 +340,8 @@ The factory Adafruit UF2 bootloader is kept, and MCUboot is chained after it: th
 | MBR + SoftDevice area (reserved by the UF2 bootloader) | `0x00000 - 0x26FFF` | 156 KiB |
 | MCUboot | `0x27000 - 0x32FFF` | 48 KiB |
 | Primary application slot | `0x33000 - 0xEBFFF` | 740 KiB |
-| Settings storage (Bluetooth bonds) | `0xEC000 - 0xF3FFF` | 32 KiB |
+| Settings storage (Bluetooth bonds) | `0xEC000 - 0xEFFFF` | 16 KiB |
+| Memfault coredump storage | `0xF0000 - 0xF3FFF` | 16 KiB |
 | Adafruit UF2 bootloader | `0xF4000 - 0xFFFFF` | 48 KiB |
 | **Total** | | **1,024 KiB** |
 
@@ -355,18 +356,22 @@ flowchart TB
     S["MBR + SoftDevice area<br/>156 KiB (reserved)"]
     A["MCUboot<br/>48 KiB"]
     B["Primary Application<br/>740 KiB"]
-    D["Settings<br/>32 KiB"]
+    D["Settings<br/>16 KiB"]
+    C["Memfault coredump<br/>16 KiB"]
     U["UF2 bootloader<br/>48 KiB"]
     X["QSPI: Secondary Application<br/>740 KiB"]
 
     S --> A
     A --> B
     B --> D
-    D --> U
+    D --> C
+    C --> U
     X -.->|"MCUboot swap"| B
 ```
 
 The layout is defined in `peripheral_hr/boards/xiao_ble_mcuboot_partitions.dtsi`.
+
+Coredumps are saved to the internal flash partition (`CONFIG_MEMFAULT_NCS_INTERNAL_FLASH_BACKED_COREDUMP`) instead of Memfault's default RAM region, because the RAM copy did not survive the reset (most likely overwritten by the UF2 bootloader, which runs before MCUboot on every reset). In flash, a coredump also survives a power loss until it is uploaded. The space comes from the settings partition, which was 32 KiB by default and only holds a few Bluetooth bonds.
 
 **Flashing the XIAO:** a build produces `build/merged.uf2` (MCUboot plus the signed application). Double-tap reset to mount the XIAO's UF2 drive and copy `merged.uf2` onto it. The application's own `zephyr.uf2` is no longer generated, because without MCUboot it would not boot.
 
