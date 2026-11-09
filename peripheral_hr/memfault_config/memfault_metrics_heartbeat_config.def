@@ -1,0 +1,9 @@
+/* Application-specific metrics can be defined here.
+ * Please refer to https://docs.memfault.com/docs/embedded/metrics-api for more details.
+ */
+
+/* From NCS peripheral_mds */
+MEMFAULT_METRICS_KEY_DEFINE(battery_soc_pct, kMemfaultMetricType_Unsigned)
+
+/* Latest heart rate sent over HRS (simulated for now) */
+MEMFAULT_METRICS_KEY_DEFINE(heart_rate_bpm, kMemfaultMetricType_Unsigned)

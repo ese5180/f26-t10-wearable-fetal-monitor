@@ -1,0 +1,59 @@
+/*
+ * XIAO BLE flash layout with MCUboot chained after the factory Adafruit UF2
+ * bootloader. Included by boards/xiao_ble_nrf52840_sense.overlay (app) and
+ * sysbuild/mcuboot.overlay (MCUboot); each sets its own zephyr,code-partition
+ * before including this file.
+ *
+ * The UF2 bootloader always starts whatever is at 0x27000, so MCUboot goes
+ * there (where the app used to be) and chainloads the app from slot0.
+ * Double-tapping reset still enters the UF2 bootloader for recovery.
+ *
+ * Internal flash (1 MB):
+ *   0x00000 MBR + SoftDevice area (unused, kept)  156 KB  (board default)
+ *   0x27000 MCUboot                                48 KB
+ *   0x33000 slot0 (running image)                 740 KB
+ *   0xec000 storage (settings: bonds)              32 KB  (board default)
+ *   0xf4000 UF2 bootloader                         48 KB  (board default)
+ *
+ * External QSPI P25Q16H (2 MB):
+ *   0x00000 slot1 (update staging)                740 KB
+ */
+
+/* Board defaults: the app at 0x27000, and the UF2 bootloader under the
+ * boot_partition label, which MCUboot needs for itself.
+ */
+/delete-node/ &code_partition;
+/delete-node/ &boot_partition;
+
+&flash0 {
+	partitions {
+		boot_partition: partition@27000 {
+			label = "mcuboot";
+			reg = <0x00027000 0x0000c000>;
+		};
+
+		slot0_partition: partition@33000 {
+			label = "image-0";
+			reg = <0x00033000 0x000b9000>;
+		};
+
+		uf2_partition: partition@f4000 {
+			label = "UF2";
+			read-only;
+			reg = <0x000f4000 0x0000c000>;
+		};
+	};
+};
+
+&p25q16h {
+	partitions {
+		compatible = "fixed-partitions";
+		#address-cells = <1>;
+		#size-cells = <1>;
+
+		slot1_partition: partition@0 {
+			label = "image-1";
+			reg = <0x00000000 0x000b9000>;
+		};
+	};
+};

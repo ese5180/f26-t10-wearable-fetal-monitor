@@ -17,6 +17,11 @@
 #include <zephyr/bluetooth/gatt.h>
 #include <zephyr/bluetooth/services/bas.h>
 #include <zephyr/bluetooth/services/hrs.h>
+#include <zephyr/settings/settings.h>
+
+#include <bluetooth/services/mds.h>
+
+#include <memfault/metrics/metrics.h>
 
 static bool hrf_ntf_enabled;
 
@@ -26,6 +31,8 @@ static const struct bt_data ad[] = {
 		      BT_UUID_16_ENCODE(BT_UUID_HRS_VAL),
 		      BT_UUID_16_ENCODE(BT_UUID_BAS_VAL),
 		      BT_UUID_16_ENCODE(BT_UUID_DIS_VAL)),
+	/* From NCS peripheral_mds: lets MDS clients (nRF Connect Device Manager) find us */
+	BT_DATA_BYTES(BT_DATA_UUID128_ALL, BT_UUID_MDS_VAL),
 #if defined(CONFIG_BT_EXT_ADV)
 	BT_DATA(BT_DATA_NAME_COMPLETE, CONFIG_BT_DEVICE_NAME, sizeof(CONFIG_BT_DEVICE_NAME) - 1),
 #endif /* CONFIG_BT_EXT_ADV */
@@ -46,6 +53,32 @@ enum {
 
 static ATOMIC_DEFINE(state, STATE_BITS);
 
+/* From NCS peripheral_mds: only an encrypted (paired) connection may read
+ * Memfault data over MDS.
+ */
+static struct bt_conn *mds_conn;
+
+static void security_changed(struct bt_conn *conn, bt_security_t level,
+			     enum bt_security_err err)
+{
+	char addr[BT_ADDR_LE_STR_LEN];
+
+	bt_addr_le_to_str(bt_conn_get_dst(conn), addr, sizeof(addr));
+
+	if (!err) {
+		printk("Security changed: %s level %u\n", addr, level);
+	} else {
+		printk("Security failed: %s level %u err %d %s\n", addr, level, err,
+		       bt_security_err_to_str(err));
+	}
+
+	if (level >= BT_SECURITY_L2) {
+		if (!mds_conn) {
+			mds_conn = conn;
+		}
+	}
+}
+
 static void connected(struct bt_conn *conn, uint8_t err)
 {
 	if (err) {
@@ -61,12 +94,55 @@ static void disconnected(struct bt_conn *conn, uint8_t reason)
 {
 	printk("Disconnected, reason 0x%02x %s\n", reason, bt_hci_err_to_str(reason));
 
+	if (conn == mds_conn) {
+		mds_conn = NULL;
+	}
+
 	(void)atomic_set_bit(state, STATE_DISCONNECTED);
 }
 
 BT_CONN_CB_DEFINE(conn_callbacks) = {
 	.connected = connected,
 	.disconnected = disconnected,
+	.security_changed = security_changed,
+};
+
+/* From NCS peripheral_mds */
+static void pairing_complete(struct bt_conn *conn, bool bonded)
+{
+	char addr[BT_ADDR_LE_STR_LEN];
+
+	bt_addr_le_to_str(bt_conn_get_dst(conn), addr, sizeof(addr));
+
+	printk("Pairing completed: %s, bonded: %d\n", addr, bonded);
+}
+
+static void pairing_failed(struct bt_conn *conn, enum bt_security_err reason)
+{
+	char addr[BT_ADDR_LE_STR_LEN];
+
+	bt_addr_le_to_str(bt_conn_get_dst(conn), addr, sizeof(addr));
+
+	printk("Pairing failed conn: %s, reason %d %s\n", addr, reason,
+	       bt_security_err_to_str(reason));
+}
+
+static struct bt_conn_auth_info_cb conn_auth_info_callbacks = {
+	.pairing_complete = pairing_complete,
+	.pairing_failed = pairing_failed
+};
+
+static bool mds_access_enable(struct bt_conn *conn)
+{
+	if (mds_conn && (conn == mds_conn)) {
+		return true;
+	}
+
+	return false;
+}
+
+static const struct bt_mds_cb mds_cb = {
+	.access_enable = mds_access_enable,
 };
 
 static void hrs_ntf_changed(bool enabled)
@@ -92,6 +168,7 @@ static struct bt_conn_auth_cb auth_cb_display = {
 
 static void bas_notify(void)
 {
+	int err;
 	uint8_t battery_level = bt_bas_get_battery_level();
 
 	battery_level--;
@@ -100,17 +177,29 @@ static void bas_notify(void)
 		battery_level = 100U;
 	}
 
+	/* From NCS peripheral_mds */
+	err = MEMFAULT_METRIC_SET_UNSIGNED(battery_soc_pct, battery_level);
+	if (err) {
+		printk("Failed to set battery_soc_pct memfault metrics (err %d)\n", err);
+	}
+
 	bt_bas_set_battery_level(battery_level);
 }
 
 static void hrs_notify(void)
 {
 	static uint8_t heartrate = 90U;
+	int err;
 
 	/* Heartrate measurements simulation */
 	heartrate++;
 	if (heartrate == 160U) {
 		heartrate = 90U;
+	}
+
+	err = MEMFAULT_METRIC_SET_UNSIGNED(heart_rate_bpm, heartrate);
+	if (err) {
+		printk("Failed to set heart_rate_bpm memfault metrics (err %d)\n", err);
 	}
 
 	if (hrf_ntf_enabled) {
@@ -189,6 +278,13 @@ int main(void)
 {
 	int err;
 
+	/* From NCS peripheral_mds: register before bt_enable() */
+	err = bt_mds_cb_register(&mds_cb);
+	if (err) {
+		printk("Memfault Diagnostic service callback registration failed (err %d)\n", err);
+		return 0;
+	}
+
 	err = bt_enable(NULL);
 	if (err) {
 		printk("Bluetooth init failed (err %d)\n", err);
@@ -198,6 +294,21 @@ int main(void)
 	printk("Bluetooth initialized\n");
 
 	bt_conn_auth_cb_register(&auth_cb_display);
+
+	/* From NCS peripheral_mds */
+	err = bt_conn_auth_info_cb_register(&conn_auth_info_callbacks);
+	if (err) {
+		printk("Failed to register authorization info callbacks (err %d)\n", err);
+		return 0;
+	}
+
+	if (IS_ENABLED(CONFIG_SETTINGS)) {
+		err = settings_load();
+		if (err) {
+			printk("Failed to load settings (err %d)\n", err);
+			return 0;
+		}
+	}
 
 	bt_hrs_cb_register(&hrs_cb);
 

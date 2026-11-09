@@ -227,7 +227,11 @@ flowchart TD
 
 The gateway identifies itself with application version `0.1.1`, defined in `gateway/VERSION`. It connects to Wi-Fi and uses nRF Cloud powered by Memfault for release management.
 
-The firmware enables the Memfault FOTA backend, image manager, and MCUboot. The release check can be requested using the `mflt get_latest_release` shell command.
+The firmware enables the Memfault FOTA backend, image manager, and MCUboot. The gateway checks for a new release automatically every hour (`CONFIG_MEMFAULT_PERIODIC_FOTA_CHECK`). In a debug build (below), the check can also be requested with the `mflt get_latest_release` shell command.
+
+**Release and debug builds:**
+
+`gateway/prj.conf` is the release configuration: no shells, warning/error logging only. `gateway/overlay-debug.conf` adds the Wi-Fi, network, Wi-Fi credential and Memfault (`mflt`) shells, full logging and stack-usage reporting. To use it, add it as an extra Kconfig fragment (VS Code: "Extra Kconfig fragments"; command line: `west build ... -- -DEXTRA_CONF_FILE=overlay-debug.conf`) and do a pristine build. Coredumps, metrics and FOTA work the same in both builds; the debug build adds commands like `mflt test assert` to trigger a coredump on demand.
 
 A gateway firmware update is designed to follow these steps:
 
@@ -297,20 +301,23 @@ The nRF5340 network core has its own separate flash memory. Therefore, the Bluet
 
 The nRF7002 DK includes an 8 MiB MX25R64 external SPI flash device.
 
-The current firmware defines an 896 KiB MCUboot secondary image slot. The remaining external flash is not allocated to application-specific partitions in the committed device-tree configuration.
+The current firmware defines an 896 KiB MCUboot secondary image slot and a 128 KiB partition holding the nRF7002 Wi-Fi firmware patch. Keeping the patch here instead of in the application saves ~86 KiB of internal flash.
 
 ```mermaid
 flowchart TB
     A["0x000000 - 0x0DFFFF<br/>MCUboot Secondary Image Slot<br/>896 KiB"]
-    B["0x0E0000 - 0x7FFFFF<br/>Unallocated External Flash<br/>7,296 KiB"]
+    W["0x0E0000 - 0x0FFFFF<br/>nRF7002 Wi-Fi Firmware Patch<br/>128 KiB"]
+    B["0x100000 - 0x7FFFFF<br/>Unallocated External Flash<br/>7,168 KiB"]
 
-    A --> B
+    A --> W
+    W --> B
 ```
 
 | External flash partition | Address range | Size |
 |---|---|---:|
 | MCUboot secondary image | `0x000000 - 0x0DFFFF` | 896 KiB |
-| Unallocated external flash | `0x0E0000 - 0x7FFFFF` | 7,296 KiB |
+| nRF7002 Wi-Fi firmware patch | `0x0E0000 - 0x0FFFFF` | 128 KiB |
+| Unallocated external flash | `0x100000 - 0x7FFFFF` | 7,168 KiB |
 | **Total** | | **8,192 KiB** |
 
 The secondary slot is defined in:
@@ -318,33 +325,52 @@ The secondary slot is defined in:
 - `gateway/boards/nrf7002dk_nrf5340_cpuapp_ns.overlay`
 - `gateway/sysbuild/mcuboot.overlay`
 
+The Wi-Fi patch partition is defined in `gateway/boards/nrf7002dk_nrf5340_cpuapp_ns.overlay`. `west flash` writes the patch together with the other images (the `nrf70_patch` domain). Over-the-air updates replace only the application, so the patch stays the same until the board is reflashed over USB. This is fine as long as the gateway stays on the same nRF Connect SDK version, because the patch has to match the Wi-Fi driver in the application. After an SDK upgrade, reflash the board over USB. If the patch is missing or corrupted, the Wi-Fi driver fails its SHA-256 check at boot and Wi-Fi does not start.
+
 A dedicated wearable-image staging partition may be added in a future firmware revision.
 
 #### XIAO nRF52840 Memory Layout
 
 The XIAO nRF52840 contains 1 MiB of internal flash and 2 MiB of onboard external flash.
 
-The following layout represents the initial design proposal for wearable firmware updates.
+The factory Adafruit UF2 bootloader is kept, and MCUboot is chained after it: the UF2 bootloader always starts the image at `0x27000`, so MCUboot lives there and starts the application from its primary slot. Double-tapping reset still enters the UF2 bootloader, so a board can always be recovered by copying a UF2 file to it. The update slot is on the 2 MiB QSPI flash, which leaves 740 KiB for the application.
 
-| Proposed internal flash partition | Size |
-|---|---:|
-| MCUboot | 48 KiB |
-| Primary application | 448 KiB |
-| Secondary application | 448 KiB |
-| Reserved / metadata | 80 KiB |
-| **Total** | **1,024 KiB** |
+| Internal flash partition | Address range | Size |
+|---|---|---:|
+| MBR + SoftDevice area (reserved by the UF2 bootloader) | `0x00000 - 0x26FFF` | 156 KiB |
+| MCUboot | `0x27000 - 0x32FFF` | 48 KiB |
+| Primary application slot | `0x33000 - 0xEBFFF` | 740 KiB |
+| Settings storage (Bluetooth bonds) | `0xEC000 - 0xF3FFF` | 32 KiB |
+| Adafruit UF2 bootloader | `0xF4000 - 0xFFFFF` | 48 KiB |
+| **Total** | | **1,024 KiB** |
+
+| External QSPI flash partition | Address range | Size |
+|---|---|---:|
+| MCUboot secondary slot | `0x000000 - 0x0B8FFF` | 740 KiB |
+| Unallocated | `0x0B9000 - 0x1FFFFF` | 1,308 KiB |
+| **Total** | | **2,048 KiB** |
 
 ```mermaid
 flowchart TB
-    A["MCUboot<br/>48 KiB - Proposed"]
-    B["Primary Application<br/>448 KiB - Proposed"]
-    C["Secondary Application<br/>448 KiB - Proposed"]
-    D["Reserved / Metadata<br/>80 KiB - Proposed"]
+    S["MBR + SoftDevice area<br/>156 KiB (reserved)"]
+    A["MCUboot<br/>48 KiB"]
+    B["Primary Application<br/>740 KiB"]
+    D["Settings<br/>32 KiB"]
+    U["UF2 bootloader<br/>48 KiB"]
+    X["QSPI: Secondary Application<br/>740 KiB"]
 
+    S --> A
     A --> B
-    B --> C
-    C --> D
+    B --> D
+    D --> U
+    X -.->|"MCUboot swap"| B
 ```
+
+The layout is defined in `peripheral_hr/boards/xiao_ble_mcuboot_partitions.dtsi`.
+
+**Flashing the XIAO:** a build produces `build/merged.uf2` (MCUboot plus the signed application). Double-tap reset to mount the XIAO's UF2 drive and copy `merged.uf2` onto it. The application's own `zephyr.uf2` is no longer generated, because without MCUboot it would not boot.
+
+**Wearable OTA and diagnostics:** the XIAO runs the Memfault SDK (coredumps, metrics including `heart_rate_bpm` and `battery_soc_pct`), the Memfault Diagnostic Service (MDS) and an MCUmgr SMP server for OTA updates, following the NCS `peripheral_mds` and `peripheral_lbs` OTA samples. nRF Connect Device Manager on a phone can pair with it, upload its diagnostics to nRF Cloud and install releases (hardware version `xiao_ble`, software type `wearable`, version from `peripheral_hr/VERSION`). `peripheral_hr/overlay-debug.conf` adds a shell on the USB serial port with `mflt` commands such as `mflt test assert`.
 
 #### Firmware Update Security
 
@@ -356,7 +382,7 @@ The intended firmware-update architecture incorporates several security mechanis
 4. **Firmware confirmation and rollback:** The gateway confirms a test image after successfully reconnecting and uploading to Memfault.
 5. **Version management:** Gateway firmware releases are identified using application version information.
 
-The gateway implements the configuration required for these mechanisms, while equivalent protections for the XIAO wearable devices remain future work.
+The gateway and the XIAO both implement signed images, MCUboot and staged updates, signed with the same team key. On the XIAO, the test image is confirmed over SMP by the updating client (nRF Connect Device Manager), and MCUboot reverts it otherwise.
 
 
 #### Concept Refinement

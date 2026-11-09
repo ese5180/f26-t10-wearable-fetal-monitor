@@ -1,3 +1,5 @@
 **/build/
+**/build_*/
 *.pem
 gateway/private.conf
+peripheral_hr/private.conf

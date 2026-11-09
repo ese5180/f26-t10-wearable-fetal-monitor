@@ -1,0 +1,9 @@
+/* App runs from MCUboot's slot0; layout in xiao_ble_mcuboot_partitions.dtsi */
+
+/ {
+	chosen {
+		zephyr,code-partition = &slot0_partition;
+	};
+};
+
+#include "xiao_ble_mcuboot_partitions.dtsi"
