@@ -23,6 +23,8 @@
 
 #include <memfault/metrics/metrics.h>
 
+#include "battery.h"
+
 static bool hrf_ntf_enabled;
 
 static const struct bt_data ad[] = {
@@ -278,6 +280,14 @@ int main(void)
 {
 	int err;
 
+	int battery_err = battery_init();
+
+	if (battery_err == 0) {
+		printk("Battery ADC initialized successfully\n");
+	} else {
+		printk("Battery init failed: %d\n", battery_err);
+	}
+
 	/* From NCS peripheral_mds: register before bt_enable() */
 	err = bt_mds_cb_register(&mds_cb);
 	if (err) {
@@ -379,8 +389,27 @@ int main(void)
 		/* Heartrate measurements simulation */
 		hrs_notify();
 
-		/* Battery level simulation */
-		bas_notify();
+		/* Read battery measurement approximately every 30 seconds */
+		static int battery_counter = 0;
+
+		battery_counter++;
+
+		if (battery_counter >= 30) {
+			battery_counter = 0;
+
+			if (battery_err == 0) {
+				int32_t battery_mv;
+
+				int ret = battery_read_mv(&battery_mv);
+
+				if (ret == 0) {
+					printk("Battery sense voltage: %ld mV\n",
+						(long)battery_mv);
+				} else {
+					printk("Battery read error: %d\n", ret);
+				}
+			}
+		}
 
 		if (atomic_test_and_clear_bit(state, STATE_CONNECTED)) {
 			/* Connected callback executed */
