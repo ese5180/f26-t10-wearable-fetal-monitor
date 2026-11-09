@@ -15,6 +15,9 @@ target_sources(app PRIVATE ${app_sources})
 
 zephyr_library_include_directories(${ZEPHYR_BASE}/samples/bluetooth)
 
+# Memfault platform config (memfault_platform_config.h)
+zephyr_include_directories(memfault_config)
+
 # nRF70 firmware patch, stored on the external mx25r64 instead of in the app
 # image (saves ~86 KB of internal flash). Same hex as NCS generates for
 # SB_CONFIG_WIFI_PATCHES_EXT_FLASH_STORE: the patch placed at its partition,
