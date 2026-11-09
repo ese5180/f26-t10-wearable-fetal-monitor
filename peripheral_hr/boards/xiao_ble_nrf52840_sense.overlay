@@ -44,4 +44,15 @@
 	};
 };
 
+/* Adafruit BME280 breakout on the XIAO's I2C pins: D4 (P0.04) = SDA,
+ * D5 (P0.05) = SCL. 0x77 is Adafruit's default address; 0x76 if SDO is
+ * tied to GND.
+ */
+&xiao_i2c {
+	bme280: bme280@77 {
+		compatible = "bosch,bme280";
+		reg = <0x77>;
+	};
+};
+
 #include "xiao_ble_mcuboot_partitions.dtsi"

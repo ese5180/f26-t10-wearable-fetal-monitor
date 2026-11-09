@@ -24,6 +24,7 @@
 #include <memfault/metrics/metrics.h>
 
 #include "battery.h"
+#include "temperature.h"
 
 static bool hrf_ntf_enabled;
 
@@ -363,6 +364,9 @@ int main(void)
 
 		/* Battery level (battery_soc_pct comes from src/battery.c) */
 		battery_poll();
+
+		/* BME280 temperature (temperature_f, from src/temperature.c) */
+		temperature_poll();
 
 		if (atomic_test_and_clear_bit(state, STATE_CONNECTED)) {
 			/* Connected callback executed */
