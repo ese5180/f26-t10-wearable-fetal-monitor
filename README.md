@@ -269,18 +269,22 @@ Each XIAO would receive the firmware image, store it in a secondary partition, a
 
 The nRF5340 application core contains 1 MiB of internal flash.
 
-The committed firmware configuration allocates this flash between MCUboot, the TF-M secure firmware, the nonsecure gateway application, and secure storage.
+The committed firmware configuration allocates this flash between MCUboot, the TF-M secure firmware, the nonsecure gateway application, TF-M secure storage, and nonsecure storage (which holds the Memfault coredump).
 
 ```mermaid
 flowchart TB
     A["0x00000 - 0x0FFFF<br/>MCUboot<br/>64 KiB"]
     B["0x10000 - 0x2FFFF<br/>TF-M Secure Image<br/>128 KiB"]
     C["0x30000 - 0xEFFFF<br/>Nonsecure Gateway Application<br/>768 KiB"]
-    D["0xF0000 - 0xFFFFF<br/>Secure Storage / Metadata<br/>64 KiB"]
+    D["0xF0000 - 0xF7FFF<br/>TF-M Secure Storage<br/>32 KiB"]
+    E["0xF8000 - 0xFBFFF<br/>Nonsecure Storage (free)<br/>16 KiB"]
+    F["0xFC000 - 0xFFFFF<br/>Memfault Coredump<br/>16 KiB"]
 
     A --> B
     B --> C
     C --> D
+    D --> E
+    E --> F
 ```
 
 | Internal flash partition | Address range | Size |
@@ -288,14 +292,18 @@ flowchart TB
 | MCUboot | `0x00000 - 0x0FFFF` | 64 KiB |
 | TF-M secure image | `0x10000 - 0x2FFFF` | 128 KiB |
 | Nonsecure gateway application | `0x30000 - 0xEFFFF` | 768 KiB |
-| Secure storage / metadata | `0xF0000 - 0xFFFFF` | 64 KiB |
+| TF-M secure storage (PS, ITS, OTP) | `0xF0000 - 0xF7FFF` | 32 KiB |
+| Nonsecure storage (free; for settings later) | `0xF8000 - 0xFBFFF` | 16 KiB |
+| Memfault coredump storage | `0xFC000 - 0xFFFFF` | 16 KiB |
 | **Total** | | **1,024 KiB** |
 
 The combined primary firmware image slot occupies 896 KiB, consisting of the 128 KiB secure image region and the 768 KiB nonsecure application partition.
 
 The actual usable application binary size is smaller because of image headers, trailers, and other build constraints.
 
-The nRF5340 network core has its own separate flash memory. Therefore, the Bluetooth controller firmware does not consume the application core's 1 MiB flash allocation.
+Coredumps are saved to internal flash (`CONFIG_MEMFAULT_NCS_INTERNAL_FLASH_BACKED_COREDUMP`), as on the XIAO, so they survive a power loss until they are uploaded. The coredump partition sits inside the 32 KiB nonsecure `storage` partition, because TF-M marks only the application and that partition as nonsecure. A separate partition placed after it would stay secure, and the coredump write would fault.
+
+The nRF5340 network core has its own separate flash memory (256 KiB). Therefore, the Bluetooth controller firmware (`ipc_radio`, ~145 KiB) does not consume the application core's 1 MiB flash allocation, and shrinking it would not free any application flash.
 
 #### nRF7002 DK External Flash Layout
 
