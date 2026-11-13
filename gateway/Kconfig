@@ -5,3 +5,97 @@ config MEMFAULT_NCS_FW_VERSION
 	default "$(APPVERSION)"
 
 source "Kconfig.zephyr"
+
+menu "Gateway"
+
+config GATEWAY_MAX_XIAOS
+	int "XIAO wearables connected at the same time"
+	default BT_MAX_CONN
+	range 1 BT_MAX_CONN
+	help
+	  The device registry holds two extra records so a XIAO that just
+	  disconnected can keep its queued telemetry and OTA state while a
+	  new one connects.
+
+config GATEWAY_UPLINK_STACK_SIZE
+	int "Uplink thread stack size"
+	default 6144
+	help
+	  The uplink thread runs every HTTPS request to nRF Cloud (Memfault):
+	  TLS handshakes, chunk posts, release queries and SNTP.
+
+config GATEWAY_UPLINK_PRIORITY
+	int "Uplink thread priority"
+	default 10
+
+config GATEWAY_TICK_INTERVAL_SECS
+	int "Seconds between periodic uplink ticks"
+	default 3600
+	help
+	  Each tick uploads the gateway's own Memfault data, checks for a
+	  gateway release, syncs the clock and schedules XIAO release checks.
+	  Replaces the Memfault SDK's periodic upload thread.
+
+config GATEWAY_SNTP_SERVER
+	string "SNTP server"
+	default "pool.ntp.org"
+
+config GATEWAY_RELAY_CHUNK_COUNT
+	int "Relay buffer: chunks shared by all XIAOs"
+	default 48
+	help
+	  Each block holds one Memfault chunk received over MDS (up to 244
+	  bytes), about 252 bytes of RAM each.
+
+config GATEWAY_RELAY_CHUNKS_PER_TURN
+	int "Chunks posted per XIAO per round"
+	default 8
+	help
+	  Keeps a XIAO that is sending a coredump from starving the gateway's
+	  own uploads and the other XIAOs.
+
+config GATEWAY_RELAY_HIGH_WATER
+	int "Pause a XIAO's MDS stream at this many queued chunks"
+	default 16
+
+config GATEWAY_RELAY_LOW_WATER
+	int "Resume a XIAO's MDS stream at this many queued chunks"
+	default 4
+
+config GATEWAY_RELAY_RESERVE
+	int "Pause every XIAO when fewer free chunks than this remain"
+	default 6
+	help
+	  MDS keeps up to CONFIG_BT_MDS_PIPELINE_COUNT (2) notifications in
+	  flight, so a paused XIAO can still deliver a few chunks.
+
+config GATEWAY_XIAO_OTA_AUTO
+	bool "Update XIAOs automatically"
+	default y
+	help
+	  When a XIAO has a release in nRF Cloud, start updating it without
+	  asking. When off (overlay-debug.conf), releases are still found but
+	  each update has to be approved with "xiao ota start <serial>" in the
+	  shell; "xiao ota auto on|off" changes this at runtime.
+
+config GATEWAY_XIAO_OTA_CHECK_INTERVAL_SECS
+	int "Seconds between release checks for each XIAO"
+	default 3600
+
+config GATEWAY_XIAO_OTA_REBOOT_TIMEOUT_SECS
+	int "Seconds to wait for a XIAO to come back after an update"
+	default 600
+
+config GATEWAY_XIAO_OTA_REVERT_BACKOFF_SECS
+	int "Seconds to wait before retrying an update that reverted"
+	default 86400
+	help
+	  If a XIAO comes back on its old version, MCUboot reverted the new
+	  image. Don't push the same update again (and drain the battery)
+	  until this much time has passed.
+
+config GATEWAY_XIAO_OTA_RETRY_SECS
+	int "Seconds to wait before retrying an update that was interrupted"
+	default 300
+
+endmenu
