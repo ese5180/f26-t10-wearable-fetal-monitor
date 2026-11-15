@@ -425,12 +425,12 @@ Notes:
 ```mermaid
 flowchart LR
     P["Replaceable adhesive and acoustic pad"] --- W["Reusable Doppler wearable<br/>Transducer, analog front end, XIAO and LiPo"]
-    W -->|"BLE measurements"| G["Powered nRF7002 DK gateway"]
+    T["BME280 ambient temperature sensor<br/>Integrated into wearable"] -->|"I²C temperature readings"| W
+    W -->|"BLE Doppler measurements and temperature readings"| G["Powered nRF7002 DK gateway"]
     G -->|"Hospital Wi-Fi and authenticated TLS"| A["Planned AWS IoT Core and data services"]
     A --> C["Clinician dashboard"]
     G -->|"Device diagnostics"| M["nRF Cloud / Memfault"]
     M -->|"Signed firmware release"| G
-    D["BME280 bench peripheral"] -.->|"I²C temperature demo"| W
 ```
 
 ### Security Requirements Specification
