@@ -1,0 +1,14 @@
+#include <zephyr/dt-bindings/i2c/i2c.h>
+
+&xiao_i2c {
+	clock-frequency = <I2C_BITRATE_STANDARD>;
+
+	sonic_bme280_low: bme280@76 {
+		compatible = "bosch,bme280";
+		reg = <0x76>;
+	};
+	sonic_bme280_high: bme280@77 {
+		compatible = "bosch,bme280";
+		reg = <0x77>;
+	};
+};

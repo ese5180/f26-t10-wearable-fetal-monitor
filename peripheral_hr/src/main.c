@@ -25,6 +25,61 @@
 
 #include "battery.h"
 
+#if defined(CONFIG_BME280)
+#include <zephyr/drivers/i2c.h>
+#include <zephyr/drivers/sensor.h>
+
+#define BME280_CHIP_ID_REGISTER 0xD0
+#define BME280_EXPECTED_CHIP_ID 0x60
+
+static const struct device *find_bme280(void)
+{
+	static const struct {
+		const struct device *sensor;
+		struct i2c_dt_spec bus;
+	} candidates[] = {
+		{ DEVICE_DT_GET(DT_NODELABEL(sonic_bme280_low)),
+		  I2C_DT_SPEC_GET(DT_NODELABEL(sonic_bme280_low)) },
+		{ DEVICE_DT_GET(DT_NODELABEL(sonic_bme280_high)),
+		  I2C_DT_SPEC_GET(DT_NODELABEL(sonic_bme280_high)) },
+	};
+
+	for (size_t i = 0; i < ARRAY_SIZE(candidates); i++) {
+		const struct i2c_dt_spec *bus = &candidates[i].bus;
+		uint8_t chip_id;
+		int err = i2c_reg_read_byte_dt(bus, BME280_CHIP_ID_REGISTER, &chip_id);
+
+		if (err != 0) {
+			printk("BME280 probe address=0x%02x error=%d\n", bus->addr, err);
+			continue;
+		}
+
+		printk("BME280 probe address=0x%02x chip_id=0x%02x\n", bus->addr, chip_id);
+		if (chip_id == BME280_EXPECTED_CHIP_ID && device_is_ready(candidates[i].sensor)) {
+			return candidates[i].sensor;
+		}
+	}
+
+	return NULL;
+}
+
+static void report_temperature(const struct device *bme280)
+{
+	struct sensor_value temperature;
+	int err = sensor_sample_fetch(bme280);
+
+	if (err == 0) {
+		err = sensor_channel_get(bme280, SENSOR_CHAN_AMBIENT_TEMP, &temperature);
+	}
+	if (err != 0) {
+		printk("BME280 read error: %d\n", err);
+		return;
+	}
+
+	printk("BME280 temperature_mC=%ld\n", (long)sensor_value_to_milli(&temperature));
+}
+#endif
+
 static bool hrf_ntf_enabled;
 
 static const struct bt_data ad[] = {
@@ -382,12 +437,28 @@ int main(void)
 	blink_start();
 #endif /* HAS_LED */
 
+#if defined(CONFIG_BME280)
+	const struct device *bme280 = find_bme280();
+	unsigned int temperature_ticks = 0;
+
+	if (bme280 == NULL) {
+		printk("BME280 initialization failed\n");
+	}
+#endif
+
 	/* Implement notification. */
 	while (1) {
 		k_sleep(K_SECONDS(1));
 
 		/* Heartrate measurements simulation */
 		hrs_notify();
+
+#if defined(CONFIG_BME280)
+		if (bme280 != NULL && ++temperature_ticks >= 2U) {
+			temperature_ticks = 0;
+			report_temperature(bme280);
+		}
+#endif
 
 		/* Read battery measurement approximately every 30 seconds */
 		static int battery_counter = 0;
