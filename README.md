@@ -191,7 +191,6 @@ SRS 06 – The gateway shall forward data when it receives it from connected wea
 
 SRS 07 – A web application will display detailed data sent from each wearable using an AWS backend
 
-
 ## Wireless Demo & Secure Firmware Updates
 
 ### Firmware Security Implementation
@@ -253,17 +252,17 @@ Each XIAO would receive the firmware image, store it in a secondary partition, a
 
 #### Memory and Firmware Comparison
 
-| Property | nRF7002 DK Gateway | XIAO nRF52840 Wearable |
-|---|---|---|
-| Internal application-core flash | 1 MiB | 1 MiB |
-| External flash | 8 MiB MX25R64 | 2 MiB onboard |
-| MCUboot | Configured, 64 KiB boot partition | Proposed |
-| Primary firmware image | 896 KiB combined TF-M + nonsecure application slot | 448 KiB |
-| Nonsecure application partition | 768 KiB | Not defined |
-| Secondary firmware image | 896 KiB external flash | 448 KiB |
-| Wireless FOTA | Wi-Fi / HTTPS | BLE DFU |
-| Firmware signing | ECDSA P-256 | Not yet configured |
-| Implementation status | Gateway FOTA configured | Wearable FOTA planned |
+| Property                        | nRF7002 DK Gateway                                 | XIAO nRF52840 Wearable |
+| ------------------------------- | -------------------------------------------------- | ---------------------- |
+| Internal application-core flash | 1 MiB                                              | 1 MiB                  |
+| External flash                  | 8 MiB MX25R64                                      | 2 MiB onboard          |
+| MCUboot                         | Configured, 64 KiB boot partition                  | Proposed               |
+| Primary firmware image          | 896 KiB combined TF-M + nonsecure application slot | 448 KiB                |
+| Nonsecure application partition | 768 KiB                                            | Not defined            |
+| Secondary firmware image        | 896 KiB external flash                             | 448 KiB                |
+| Wireless FOTA                   | Wi-Fi / HTTPS                                      | BLE DFU                |
+| Firmware signing                | ECDSA P-256                                        | Not yet configured     |
+| Implementation status           | Gateway FOTA configured                            | Wearable FOTA planned  |
 
 #### nRF7002 DK Internal Flash Layout
 
@@ -283,13 +282,13 @@ flowchart TB
     C --> D
 ```
 
-| Internal flash partition | Address range | Size |
-|---|---|---:|
-| MCUboot | `0x00000 - 0x0FFFF` | 64 KiB |
-| TF-M secure image | `0x10000 - 0x2FFFF` | 128 KiB |
-| Nonsecure gateway application | `0x30000 - 0xEFFFF` | 768 KiB |
-| Secure storage / metadata | `0xF0000 - 0xFFFFF` | 64 KiB |
-| **Total** | | **1,024 KiB** |
+| Internal flash partition      | Address range         |                Size |
+| ----------------------------- | --------------------- | ------------------: |
+| MCUboot                       | `0x00000 - 0x0FFFF` |              64 KiB |
+| TF-M secure image             | `0x10000 - 0x2FFFF` |             128 KiB |
+| Nonsecure gateway application | `0x30000 - 0xEFFFF` |             768 KiB |
+| Secure storage / metadata     | `0xF0000 - 0xFFFFF` |              64 KiB |
+| **Total**               |                       | **1,024 KiB** |
 
 The combined primary firmware image slot occupies 896 KiB, consisting of the 128 KiB secure image region and the 768 KiB nonsecure application partition.
 
@@ -313,12 +312,12 @@ flowchart TB
     W --> B
 ```
 
-| External flash partition | Address range | Size |
-|---|---|---:|
-| MCUboot secondary image | `0x000000 - 0x0DFFFF` | 896 KiB |
-| nRF7002 Wi-Fi firmware patch | `0x0E0000 - 0x0FFFFF` | 128 KiB |
-| Unallocated external flash | `0x100000 - 0x7FFFFF` | 7,168 KiB |
-| **Total** | | **8,192 KiB** |
+| External flash partition     | Address range           |                Size |
+| ---------------------------- | ----------------------- | ------------------: |
+| MCUboot secondary image      | `0x000000 - 0x0DFFFF` |             896 KiB |
+| nRF7002 Wi-Fi firmware patch | `0x0E0000 - 0x0FFFFF` |             128 KiB |
+| Unallocated external flash   | `0x100000 - 0x7FFFFF` |           7,168 KiB |
+| **Total**              |                         | **8,192 KiB** |
 
 The secondary slot is defined in:
 
@@ -335,21 +334,21 @@ The XIAO nRF52840 contains 1 MiB of internal flash and 2 MiB of onboard external
 
 The factory Adafruit UF2 bootloader is kept, and MCUboot is chained after it: the UF2 bootloader always starts the image at `0x27000`, so MCUboot lives there and starts the application from its primary slot. Double-tapping reset still enters the UF2 bootloader, so a board can always be recovered by copying a UF2 file to it. The update slot is on the 2 MiB QSPI flash, which leaves 740 KiB for the application.
 
-| Internal flash partition | Address range | Size |
-|---|---|---:|
-| MBR + SoftDevice area (reserved by the UF2 bootloader) | `0x00000 - 0x26FFF` | 156 KiB |
-| MCUboot | `0x27000 - 0x32FFF` | 48 KiB |
-| Primary application slot | `0x33000 - 0xEBFFF` | 740 KiB |
-| Settings storage (Bluetooth bonds) | `0xEC000 - 0xEFFFF` | 16 KiB |
-| Memfault coredump storage | `0xF0000 - 0xF3FFF` | 16 KiB |
-| Adafruit UF2 bootloader | `0xF4000 - 0xFFFFF` | 48 KiB |
-| **Total** | | **1,024 KiB** |
+| Internal flash partition                               | Address range         |                Size |
+| ------------------------------------------------------ | --------------------- | ------------------: |
+| MBR + SoftDevice area (reserved by the UF2 bootloader) | `0x00000 - 0x26FFF` |             156 KiB |
+| MCUboot                                                | `0x27000 - 0x32FFF` |              48 KiB |
+| Primary application slot                               | `0x33000 - 0xEBFFF` |             740 KiB |
+| Settings storage (Bluetooth bonds)                     | `0xEC000 - 0xEFFFF` |              16 KiB |
+| Memfault coredump storage                              | `0xF0000 - 0xF3FFF` |              16 KiB |
+| Adafruit UF2 bootloader                                | `0xF4000 - 0xFFFFF` |              48 KiB |
+| **Total**                                        |                       | **1,024 KiB** |
 
-| External QSPI flash partition | Address range | Size |
-|---|---|---:|
-| MCUboot secondary slot | `0x000000 - 0x0B8FFF` | 740 KiB |
-| Unallocated | `0x0B9000 - 0x1FFFFF` | 1,308 KiB |
-| **Total** | | **2,048 KiB** |
+| External QSPI flash partition | Address range           |                Size |
+| ----------------------------- | ----------------------- | ------------------: |
+| MCUboot secondary slot        | `0x000000 - 0x0B8FFF` |             740 KiB |
+| Unallocated                   | `0x0B9000 - 0x1FFFFF` |           1,308 KiB |
+| **Total**               |                         | **2,048 KiB** |
 
 ```mermaid
 flowchart TB
@@ -389,38 +388,33 @@ The intended firmware-update architecture incorporates several security mechanis
 
 The gateway and the XIAO both implement signed images, MCUboot and staged updates, signed with the same team key. On the XIAO, the test image is confirmed over SMP by the updating client (nRF Connect Device Manager), and MCUboot reverts it otherwise.
 
-
 #### Concept Refinement
 
 (3.8.1) Update your concept as needed in the following sections (if no changes, paste your prior work):
 
 * Description
-We are creating an ultrasound wearable gateway that can be integrated into existing clinical technology ecosystems.
-
+  We are creating an ultrasound wearable gateway that can be integrated into existing clinical technology ecosystems.
 * Product Function
-We are creating an ultrasound wearable that continuously monitors fetal and placental status in high-risk pregnancy patients, transmitting data securely over BLE to a gateway and then to the cloud for clinician review. The device uses a modified ultrasound doppler sensor connected to a low-power microcontroller (XIAO nRF52840), allowing it to run for at least 8 hours while worn like a patch. This enables continuous, non-invasive fetal monitoring that can increase ultrasound accessibility for patients while in the hospital. 
-  
+  We are creating an ultrasound wearable that continuously monitors fetal and placental status in high-risk pregnancy patients, transmitting data securely over BLE to a gateway and then to the cloud for clinician review. The device uses a modified ultrasound doppler sensor connected to a low-power microcontroller (XIAO nRF52840), allowing it to run for at least 8 hours while worn like a patch. This enables continuous, non-invasive fetal monitoring that can increase ultrasound accessibility for patients while in the hospital.
 * Target Market & Demographics
-  
+
 - Patients and clinical users. Patients with high-risk pregnancies would wear the device. MFM physicians, OB/GYNs, nurses and sonographers would review the measurements or support placement and monitoring.
 - Buyer and rollout. Hospitals, health systems and MFM clinics are the initial B2B buyers. The proposed rollout starts with hospital-supervised deployment and expands to supervised outpatient and eventually home monitoring as evidence and workflow readiness allow. The launch model assumes direct institutional sales and no reimbursement revenue.
 - Market scope. The two market reports used in the prior concept estimate the 2026 global market at $0.88 billion for wearable ultrasound patches and $2.31 billion for the broader wearable ultrasound devices category. These are different market definitions and give context for the overall opportunity. The initial serviceable segment is U.S. hospital and MFM programs that manage high-risk pregnancies. The launch model illustrates 25 buying accounts at 10 starter kits per account, or 250 kits. This is a bottom-up planning case. It does not represent customer commitments or a measured market share. [Wearable ultrasound patches market](https://www.thebusinessresearchcompany.com/report/wearable-ultrasound-patches-market-report) , [Wearable ultrasound devices market](https://www.fortunebusinessinsights.com/wearable-ultrasound-devices-market-115681)
 - Alternatives and differentiation. Philips Avalon and GE HealthCare Novii are established fetal-monitoring alternatives. Sonus Microsystems is an adjacent wearable-ultrasound developer. Sonic’s proposed differentiation is a Doppler workflow designed around high-risk fetal and placental surveillance, with a reusable reader and a replaceable patient-contact patch. Blood-flow and placental measurements remain objectives to validate. [Philips Avalon](https://www.usa.philips.com/healthcare/brand/fetal-monitors) , [GE HealthCare Novii](https://www.gehealthcare.com/en-us/products/maternal-infant-care/fetal-monitors/novii-wireless-patch-system) , [Sonus technology](https://www.sonusmicrosystems.com/technology)
-  
-* Stakeholders
 
-We have had conversations with two stakeholders and will be hosting another conversation on Friday, November 20th. We have talked with Bob Prendergast and Mike Soltys, Clinical Architects at Penn Medicine, and Dr. Martine Kersaint, the Director of Clinical Engineering at Penn Medicine. On Friday, we will be talking with Ron Espiritu, Medical Device Integrator at Penn Medicine. 
+#### Stakeholders
+
+We have had conversations with two stakeholders and will be hosting another conversation on Friday, November 20th. We have talked with Bob Prendergast and Mike Soltys, Clinical Architects at Penn Medicine, and Dr. Martine Kersaint, the Director of Clinical Engineering at Penn Medicine. On Friday, we will be talking with Ron Espiritu, Medical Device Integrator at Penn Medicine.
 
 Notes:
+
 * Chat with Bob and Mike: https://docs.google.com/document/d/1jrlD8wuljNGiK4VEGROPe_4BRF1mB8VdrvkL0kVX3sU/edit?usp=sharing
 * Chat with Dr. Kersaint: https://docs.google.com/document/d/13gDqgw3P-ktieFPadEYiuZpKRXl7GY7x6e0ig-Hkj9k/edit?usp=sharing
 
-* System-level Diagrams
+System-level Diagrams
 
-![Original system diagram](image/README/1790555857793.png)
-
-![Original architecture diagram](image/README/1790555870424.png)
-
+![1794852490047](image/README/1794852490047.png)
 
 ```mermaid
 flowchart LR
@@ -519,26 +513,24 @@ SRS 06 – The gateway shall forward data when it receives it from connected wea
 
 SRS 07 – A web application will display detailed data sent from each wearable using an AWS backend
 
-
 ### Power Budget
 
 (3.8.2) Create a rough power budget for your end device.
-https://docs.google.com/spreadsheets/d/13fedbf2ffC4893KCvCf_ftOv6oxHLuI6/edit?usp=sharing&ouid=111697903646048094775&rtpof=true&sd=true 
+https://docs.google.com/spreadsheets/d/13fedbf2ffC4893KCvCf_ftOv6oxHLuI6/edit?usp=sharing&ouid=111697903646048094775&rtpof=true&sd=true
 
 ### Hardware BOM
 
 (3.8.3) Create a detailed Bill of Materials for the physical elements of your product.
 
-Cost per unit for 1k is $90. 
+Cost per unit for 1k is $90.
 
 https://docs.google.com/spreadsheets/d/13fedbf2ffC4893KCvCf_ftOv6oxHLuI6/edit?usp=sharing&ouid=111697903646048094775&rtpof=true&sd=true
 
-
 ### Software BOM
 
-(3.8.4) Estimate the **software costs of operation** in your product. 
+(3.8.4) Estimate the **software costs of operation** in your product.
 
-Slightly less than $50k per year. 
+Slightly less than $50k per year.
 
 https://docs.google.com/spreadsheets/d/13fedbf2ffC4893KCvCf_ftOv6oxHLuI6/edit?usp=sharing&ouid=111697903646048094775&rtpof=true&sd=true
 
@@ -548,15 +540,12 @@ https://docs.google.com/spreadsheets/d/13fedbf2ffC4893KCvCf_ftOv6oxHLuI6/edit?us
 
 The proposed pricing strategy is direct institutional sales. The upfront hardware price funds the reusable equipment, installation-facing fulfillment and support. The monthly fee funds the hosted monitoring service and device operations. Separate consumable pricing lets hospitals reorder according to patient use.
 
-| Offer | Proposed sale price |
-| --- | ---: |
-| Starter kit with two reusable wearables, one gateway and one 10-pack | **$1,995 per kit** |
-| Hosted monitoring subscription | **$149 per deployed kit per month** |
-| Replacement adhesive and couplant pack | **$60 per 10-pack** |
+| Offer                                                                |                       Proposed sale price |
+| -------------------------------------------------------------------- | ----------------------------------------: |
+| Starter kit with two reusable wearables, one gateway and one 10-pack |                  **$1,995 per kit** |
+| Hosted monitoring subscription                                       | **$149 per deployed kit per month** |
+| Replacement adhesive and couplant pack                               |                 **$60 per 10-pack** |
 
 The illustrative launch year assumes **250 starter kits**, **80% subscription attachment**, **six average active months**, and **two 10-packs per active kit per month**, after crediting the starter pack against replacement demand. The workbook projects **$838,560 in revenue** and a **$31,616 modeled operating result** after recurring software costs and the budgeted program costs. The modeled operating margin is **3.8%** and break-even is **235 kits** at the same mix, prices and unit costs. Prices require customer validation. The result excludes taxes, full clinical studies, regulatory clearance and working-capital cash flow.
 
 https://docs.google.com/spreadsheets/d/13fedbf2ffC4893KCvCf_ftOv6oxHLuI6/edit?usp=sharing&ouid=111697903646048094775&rtpof=true&sd=true
-
-
-
