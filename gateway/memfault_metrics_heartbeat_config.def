@@ -1,1 +1,14 @@
+/* Gateway heartbeat metrics; set in src/metrics.c and where noted. */
+
+/* 1 if at least one XIAO is connected */
 MEMFAULT_METRICS_KEY_DEFINE(gateway_ble_connected, kMemfaultMetricType_Unsigned)
+MEMFAULT_METRICS_KEY_DEFINE(xiao_connected_count, kMemfaultMetricType_Unsigned)
+
+/* XIAO telemetry relay (src/uplink/relay.c) */
+MEMFAULT_METRICS_KEY_DEFINE(relay_chunks_posted, kMemfaultMetricType_Unsigned)
+MEMFAULT_METRICS_KEY_DEFINE(relay_chunks_dropped, kMemfaultMetricType_Unsigned)
+MEMFAULT_METRICS_KEY_DEFINE(relay_seq_gaps, kMemfaultMetricType_Unsigned)
+
+/* XIAO updates (src/xiao/xiao_ota.c) */
+MEMFAULT_METRICS_KEY_DEFINE(xiao_ota_success, kMemfaultMetricType_Unsigned)
+MEMFAULT_METRICS_KEY_DEFINE(xiao_ota_failure, kMemfaultMetricType_Unsigned)

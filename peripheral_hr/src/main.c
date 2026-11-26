@@ -25,6 +25,7 @@
 
 #include "battery.h"
 #include "temperature.h"
+#include "time_client.h"
 
 static bool hrf_ntf_enabled;
 
@@ -78,6 +79,8 @@ static void security_changed(struct bt_conn *conn, bt_security_t level,
 	if (level >= BT_SECURITY_L2) {
 		if (!mds_conn) {
 			mds_conn = conn;
+			/* Gateway's clock, for Memfault event timestamps */
+			time_client_start(conn);
 		}
 	}
 }

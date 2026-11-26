@@ -10,10 +10,14 @@ endif()
 find_package(Zephyr REQUIRED HINTS $ENV{ZEPHYR_BASE})
 project(gateway)
 
-FILE(GLOB app_sources src/*.c)
+# src/ble, src/uplink, src/xiao: see src/main.c and README.md
+FILE(GLOB_RECURSE app_sources src/*.c)
 target_sources(app PRIVATE ${app_sources})
 
-zephyr_library_include_directories(${ZEPHYR_BASE}/samples/bluetooth)
+# smp_rx_req() for the SMP-over-GATT client transport (src/ble/smp_bt_client.c)
+target_include_directories(app PRIVATE ${ZEPHYR_BASE}/subsys/mgmt/mcumgr/transport/include)
+# MCUboot image header definitions, used by the MCUmgr image client headers
+target_link_libraries(app PRIVATE MCUBOOT_BOOTUTIL)
 
 # Memfault platform config (memfault_platform_config.h)
 zephyr_include_directories(memfault_config)
@@ -40,4 +44,6 @@ if(CONFIG_NRF_WIFI_PATCHES_EXT_FLASH_STORE)
   )
   add_custom_target(nrf70_patch_hex ALL DEPENDS ${CMAKE_BINARY_DIR}/nrf70.hex)
 endif()
+
+# memfault_metrics_heartbeat_config.def
 zephyr_include_directories(${CMAKE_CURRENT_SOURCE_DIR})
