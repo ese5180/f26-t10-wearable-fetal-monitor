@@ -1,6 +1,7 @@
 /*
  * Heart Rate Service client: subscribes to Heart Rate Measurement
- * notifications and logs each reading (debug log level).
+ * notifications. The XIAO sends the fetal heart rate this way; each reading
+ * goes to the integration engine queue (uplink/vitals.h).
  */
 #pragma once
 

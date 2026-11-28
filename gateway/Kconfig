@@ -98,4 +98,69 @@ config GATEWAY_XIAO_OTA_RETRY_SECS
 	int "Seconds to wait before retrying an update that was interrupted"
 	default 300
 
+menu "Integration engine (fetal heart rate)"
+
+config GATEWAY_ENGINE_HOST
+	string "Integration engine host (IP address or DNS name)"
+	default ""
+	help
+	  Where the gateway posts measurement batches (contract/README.md),
+	  over HTTPS with mutual TLS. Must be a name in the engine's
+	  certificate (pki/make-certs.sh ENGINE_SANS). Empty: nothing is sent,
+	  readings are still collected. Set it in private.conf.
+
+config GATEWAY_ENGINE_PORT
+	int "Integration engine port"
+	default 8443
+
+config GATEWAY_ENGINE_PATH
+	string "Integration engine ingest path"
+	default "/v1/ingest"
+
+config GATEWAY_ENGINE_SEC_TAG
+	int "TLS security tag for the engine credentials"
+	default 4242
+	help
+	  The server CA, the gateway's certificate and its private key are
+	  loaded from TF-M Protected Storage into the TLS credential store
+	  under this tag at boot (src/uplink/engine_creds.c). Must not clash
+	  with Memfault's tags.
+
+config GATEWAY_ENGINE_CRED_MAX
+	int "Largest credential (PEM bytes)"
+	default 1024
+	help
+	  An ECDSA P-256 certificate from pki/make-certs.sh is about 700
+	  bytes of PEM, its key about 250. Three RAM buffers this size hold
+	  the loaded credentials (the TLS stack reads them from there).
+
+config GATEWAY_VITALS_DT_SECS
+	int "Seconds per fetal heart rate value"
+	default 5
+	help
+	  Heart Rate Service notifications are downsampled to one value per
+	  slot of this length (the latest in the slot); a slot with none is
+	  sent as null.
+
+config GATEWAY_VITALS_SLOTS
+	int "Slots kept per XIAO"
+	default 120
+	help
+	  One byte each. With 5 s slots, 120 keep 10 minutes per XIAO while
+	  the engine is unreachable; older values are dropped first.
+
+config GATEWAY_VITALS_PERIOD_SECS
+	int "Seconds between batches to the engine"
+	default 60
+
+config GATEWAY_VITALS_BATCH_SIZE
+	int "Batch buffer (bytes)"
+	default 2048
+	help
+	  One batch is built here and kept unchanged until the engine accepts
+	  it, so a resend has the same batch_id. A backlog is sent in several
+	  batches. The contract allows up to 16 KB.
+
+endmenu
+
 endmenu

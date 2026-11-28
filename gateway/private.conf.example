@@ -9,3 +9,8 @@ CONFIG_WIFI_CREDENTIALS_STATIC_PASSWORD="your-password"
 
 # nRF Cloud project key: ask a teammate, or copy it from the project's settings in nRF Cloud
 CONFIG_MEMFAULT_NCS_PROJECT_KEY="your-nrf-cloud-project-key"
+
+# Integration engine (fetal heart rate batches over mutual TLS). An address
+# in the engine's certificate (pki/make-certs.sh: ENGINE_SANS="IP:...").
+# Empty: readings are collected but not sent.
+#CONFIG_GATEWAY_ENGINE_HOST="10.0.0.64"

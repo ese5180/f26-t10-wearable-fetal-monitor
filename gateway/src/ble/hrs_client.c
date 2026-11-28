@@ -6,8 +6,10 @@
 #include <string.h>
 #include <zephyr/logging/log.h>
 #include <bluetooth/gatt_dm.h>
+#include <zephyr/sys/byteorder.h>
 
 #include "link.h"
+#include "../uplink/vitals.h"
 #include "../xiao/xiao.h"
 
 LOG_MODULE_REGISTER(hrs_client, LOG_LEVEL_INF);
@@ -23,9 +25,19 @@ static uint8_t hr_notify(struct bt_conn *conn, struct bt_gatt_subscribe_params *
 		return BT_GATT_ITER_STOP;
 	}
 
-	/* Flags bit 0 clear: heart rate is a uint8 in the next byte */
+	/* The XIAO's Heart Rate Service carries the fetal heart rate.
+	 * Flags bit 0: value is uint16 (else uint8).
+	 */
+	uint16_t bpm = 0;
+
 	if (length >= 2 && !(hrm[0] & 0x01)) {
-		LOG_DBG("%s: %u bpm", link->dev ? link->dev->id.serial : "?", hrm[1]);
+		bpm = hrm[1];
+	} else if (length >= 3 && (hrm[0] & 0x01)) {
+		bpm = sys_get_le16(&hrm[1]);
+	}
+	if (bpm != 0) {
+		LOG_DBG("%s: %u bpm", link->dev ? link->dev->id.serial : "?", bpm);
+		vitals_record_fhr(link->dev, bpm);
 	}
 	return BT_GATT_ITER_CONTINUE;
 }

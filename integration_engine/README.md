@@ -183,7 +183,10 @@ uv run sonic-engine serve --host 0.0.0.0
 ```
 
 The gateway needs `server-ca.crt` (to verify the engine) and its own
-certificate and key.
+certificate and key, which it keeps in TF-M Protected Storage: see
+"Fetal heart rate to the integration engine" in `../gateway/README.md` for
+provisioning (`gateway/tools/provision_engine.py`). The gateway's serial (its
+Wi-Fi MAC) is the certificate's CN.
 
 ### gateway-sim
 
