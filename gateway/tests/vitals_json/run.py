@@ -4,6 +4,7 @@ against the contract schema, with the engine's own validator.
     cd integration_engine && uv run python ../gateway/tests/vitals_json/run.py
 """
 
+import base64
 import json
 import subprocess
 import sys
@@ -21,7 +22,7 @@ from sonic_engine.store import Store  # noqa: E402
 def main() -> int:
     with tempfile.TemporaryDirectory() as tmp:
         exe = Path(tmp) / "vj"
-        cmd = ["cc", "-std=c11", "-Wall", "-Wextra", "-Werror",
+        cmd = ["cc", "-std=c11", "-Wall", "-Wextra", "-Werror", f"-I{ROOT / 'common/fhr_wire'}",
                str(HERE / "main.c"), str(ROOT / "gateway/src/uplink/vitals_json.c"), "-o", str(exe)]
         # With address/UB sanitizers where the host has them
         if subprocess.run([*cmd, "-fsanitize=address,undefined"], capture_output=True).returncode:
@@ -40,7 +41,7 @@ def main() -> int:
         failed += not ok
 
     for name, line in zip(names, lines):
-        if name in ("one_device", "two_devices", "backlog_sized_to_fit"):
+        if name in ("one_device", "two_devices", "worst_case_sized_to_fit"):
             try:
                 batch = json.loads(line)
                 result = ingestor.ingest(batch, 0)
@@ -53,8 +54,15 @@ def main() -> int:
             check(name, line == "11000", line)
 
     one = json.loads(lines[0])
-    series = one["devices"][0]["observations"][0]
-    check("nulls_for_empty_slots", series["v"][2] is None and series["v"][10] is None)
+    first = one["devices"][0]["observations"][0]
+    check("nulls_for_missing_readings", first["v"] == [140, 141, None, 143, 255])
+    check("seq_and_xiao_time", first["seq"] == 0 and first["t0"] == 1795705800000 and first["dt_ms"] == 1000)
+    sig = base64.b64decode(first["sig"])
+    check("signature_base64", sig == bytes((i * 37 + 1) & 0xFF for i in range(71)), first["sig"])
+    check("signature_72_bytes", len(base64.b64decode(one["devices"][0]["observations"][1]["sig"])) == 72)
+    two = json.loads(lines[1])
+    check("unsigned_has_no_sig", "sig" not in two["devices"][1]["observations"][0])
+    check("seq_full_range", two["devices"][1]["observations"][0]["seq"] == 4294967290)
     check("batch_id_format", one["batch_id"] == "F4CE36A0B1C2-3-1")
     return 1 if failed else 0
 

@@ -27,6 +27,13 @@ class Settings(BaseSettings):
     tls_key: Path = PKI / "engine.key"
     tls_client_ca: Path = PKI / "gateway-ca.crt"
 
+    # Wearable signatures (SEC 04, signing.py): readings of signed types are
+    # dropped unless signed by a XIAO whose certificate is in
+    # wearable_certs_dir (<serial>.crt) and was issued by wearable_ca.
+    require_signatures: bool = True
+    wearable_ca: Path = PKI / "wearable-ca.crt"
+    wearable_certs_dir: Path = PKI / "wearables"
+
     # "openemr" or "log"
     hospital: str = "log"
     # One reading per window of this many seconds is sent; 0 sends every sample

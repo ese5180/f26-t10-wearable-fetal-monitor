@@ -6,6 +6,7 @@ valid ranges).
 """
 
 import json
+import logging
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -13,7 +14,10 @@ from jsonschema import Draft202012Validator
 from jsonschema.exceptions import best_match
 
 from .registry import TYPES, forwarded
+from .signing import WearableVerifier
 from .store import Sample, Store
+
+log = logging.getLogger(__name__)
 
 
 class InvalidBatch(ValueError):
@@ -39,11 +43,26 @@ def _values(obs: dict) -> Iterator[tuple[int, float | None]]:
 
 
 class Ingestor:
-    def __init__(self, store: Store, schema_path: Path):
+    def __init__(
+        self,
+        store: Store,
+        schema_path: Path,
+        verifier: WearableVerifier | None = None,
+        require_signatures: bool = False,
+    ):
         schema = json.loads(Path(schema_path).read_text())
         Draft202012Validator.check_schema(schema)
         self._validator = Draft202012Validator(schema)
         self._store = store
+        self._verifier = verifier
+        self._require = require_signatures
+
+    def _trusted(self, serial: str, obs: dict, mtype) -> bool:
+        """A signed observation must verify; an unsigned one is only taken if
+        its type doesn't need a signature (or signatures aren't required)."""
+        if "sig" in obs and self._verifier is not None:
+            return self._verifier.verify(serial, obs)
+        return not (self._require and mtype is not None and mtype.signed)
 
     def ingest(self, batch: object, now_ms: int) -> dict:
         errors = sorted(self._validator.iter_errors(batch), key=lambda e: list(e.absolute_path))
@@ -60,13 +79,21 @@ class Ingestor:
 
         samples: list[Sample] = []
         unknown: set[str] = set()
-        dropped = observations = 0
+        dropped = observations = unverified = 0
         for dev in batch["devices"]:
             for obs in dev["observations"]:
                 observations += 1
                 mtype = TYPES.get(obs["type"])
                 if mtype is None:
                     unknown.add(obs["type"])
+                if not self._trusted(dev["serial"], obs, mtype):
+                    # Unsigned, or not signed by this XIAO: the gateway (or
+                    # someone between it and the XIAO) can't be taken on trust
+                    n = len(obs["v"]) if isinstance(obs["v"], list) else 1
+                    unverified += n
+                    log.warning("%s %s: %d readings without a valid wearable signature, dropped",
+                                dev["serial"], obs["type"], n)
+                    continue
                 for t_ms, v in _values(obs):
                     # null, or out of the type's valid range: no value for that slot
                     if v is None or (mtype is not None and not mtype.low <= v <= mtype.high):
@@ -91,5 +118,6 @@ class Ingestor:
             "accepted": result.accepted,
             "duplicates": result.duplicates,
             "dropped": dropped,
+            "unverified": unverified,
             "unknown_types": sorted(unknown),
         }

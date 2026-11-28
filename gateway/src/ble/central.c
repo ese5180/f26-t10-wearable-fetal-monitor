@@ -18,6 +18,7 @@
 #include <bluetooth/services/dfu_smp.h>
 #include <bluetooth/services/mds.h>
 
+#include "fhr_wire.h"
 #include "link.h"
 #include "secure_pairing.h"
 #include "../xiao/xiao.h"
@@ -26,7 +27,7 @@
 LOG_MODULE_REGISTER(central, LOG_LEVEL_INF);
 
 static const struct bt_uuid_128 mds_uuid = BT_UUID_INIT_128(BT_UUID_MDS_VAL);
-static const struct bt_uuid_16 hrs_uuid = BT_UUID_INIT_16(BT_UUID_HRS_VAL);
+static const struct bt_uuid_128 fhr_uuid = BT_UUID_INIT_128(BT_UUID_SONIC_FHR_VAL);
 static const struct bt_uuid_128 smp_uuid = BT_UUID_INIT_128(BT_UUID_DFU_SMP_SERVICE_VAL);
 
 static struct link links[CONFIG_GATEWAY_MAX_XIAOS];
@@ -158,9 +159,9 @@ static void scan_update(void)
 	}
 }
 
-/* ---- Discovery: MDS → identity → HRS → SMP, one link at a time ---- */
+/* ---- Discovery: MDS → identity → FHR → SMP, one link at a time ---- */
 
-enum disc_stage { DISC_MDS, DISC_HRS, DISC_SMP };
+enum disc_stage { DISC_MDS, DISC_FHR, DISC_SMP };
 
 static struct link *discovering; /* link whose discovery is running */
 static enum disc_stage stage;
@@ -174,7 +175,7 @@ static void discovery_fail(struct link *link, const char *why)
 	discovery_next();
 }
 
-/* ---- Subscriptions: HRS → SMP → MDS, one CCC write at a time ----
+/* ---- Subscriptions: FHR → SMP → MDS, one CCC write at a time ----
  *
  * Each step starts from the previous one's completion callback. ATT request
  * slots (CONFIG_BT_ATT_TX_COUNT) are shared by all connections, and writes
@@ -239,13 +240,13 @@ static void subscribe_smp(struct link *link)
 	}
 }
 
-static void hrs_subscribed(struct link *link, int err)
+static void fhr_subscribed(struct link *link, int err)
 {
 	if (link->step != LINK_SUBSCRIBING) {
 		return;
 	}
 	if (err) {
-		LOG_WRN("%s: heart rate subscribe failed", link->dev->id.serial);
+		LOG_WRN("%s: fetal heart rate subscribe failed", link->dev->id.serial);
 	}
 	subscribe_smp(link);
 }
@@ -258,11 +259,11 @@ static void subscribe_all(struct link *link)
 	discovering = NULL;
 	link->step = LINK_SUBSCRIBING;
 
-	err = hrs_client_subscribe(link, hrs_subscribed);
+	err = fhr_client_subscribe(link, fhr_subscribed);
 	if (err == -ENOENT) {
-		LOG_INF("%s: no heart rate service", link->dev->id.serial);
+		LOG_WRN("%s: no fetal heart rate service (old XIAO firmware?)", link->dev->id.serial);
 	} else if (err) {
-		LOG_WRN("%s: heart rate subscribe failed (%d)", link->dev->id.serial, err);
+		LOG_WRN("%s: fetal heart rate subscribe failed (%d)", link->dev->id.serial, err);
 	}
 	if (err) {
 		subscribe_smp(link);
@@ -295,7 +296,7 @@ static void identity_done(struct link *link, int err)
 		discovery_fail(link, "no room in XIAO registry");
 		return;
 	}
-	discovery_start_stage(link, DISC_HRS);
+	discovery_start_stage(link, DISC_FHR);
 }
 
 static void dm_completed(struct bt_gatt_dm *dm, void *context)
@@ -321,8 +322,8 @@ static void dm_completed(struct bt_gatt_dm *dm, void *context)
 			discovery_fail(link, "MDS read failed");
 		}
 		break;
-	case DISC_HRS:
-		(void)hrs_client_assign(link, dm);
+	case DISC_FHR:
+		(void)fhr_client_assign(link, dm);
 		bt_gatt_dm_data_release(dm);
 		discovery_start_stage(link, DISC_SMP);
 		break;
@@ -346,7 +347,7 @@ static void dm_service_not_found(struct bt_conn *conn, void *context)
 	case DISC_MDS:
 		discovery_fail(link, "no MDS");
 		break;
-	case DISC_HRS:
+	case DISC_FHR:
 		discovery_start_stage(link, DISC_SMP);
 		break;
 	case DISC_SMP:
@@ -376,8 +377,8 @@ static void discovery_start_stage(struct link *link, enum disc_stage next)
 	case DISC_MDS:
 		uuid = &mds_uuid.uuid;
 		break;
-	case DISC_HRS:
-		uuid = &hrs_uuid.uuid;
+	case DISC_FHR:
+		uuid = &fhr_uuid.uuid;
 		break;
 	case DISC_SMP:
 	default:

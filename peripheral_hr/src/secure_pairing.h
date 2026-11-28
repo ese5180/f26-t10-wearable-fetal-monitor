@@ -6,7 +6,7 @@
  * A gateway first proves it holds a gateway-CA certificate and this XIAO
  * proves its wearable-CA one; only then does the XIAO hand over its
  * Bluetooth OOB pairing data, and pairing happens in LE Secure Connections
- * OOB mode (security level 4). MDS (Memfault data), heart rate and the
+ * OOB mode (security level 4). MDS (Memfault data), fetal heart rate and the
  * gateway's clock are used only on such a level 4 link. Any genuine gateway
  * works (roaming); nothing is stored per gateway.
  *

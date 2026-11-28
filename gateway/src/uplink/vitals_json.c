@@ -94,8 +94,31 @@ void vj_batch_begin(struct vj *w, const char *gateway_serial, uint32_t boot, uin
 	puts_(w, ",\"devices\":[");
 }
 
-void vj_device_series(struct vj *w, const char *serial, const char *fw, const char *type,
-		      int64_t t0_ms, uint32_t dt_ms, const uint8_t *v, size_t n)
+static void put_base64(struct vj *w, const uint8_t *data, size_t n)
+{
+	static const char abc[] =
+		"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+	char out[4];
+
+	for (size_t i = 0; i < n; i += 3) {
+		uint32_t v = (uint32_t)data[i] << 16;
+		size_t left = n - i;
+
+		if (left > 1) {
+			v |= (uint32_t)data[i + 1] << 8;
+		}
+		if (left > 2) {
+			v |= data[i + 2];
+		}
+		out[0] = abc[(v >> 18) & 63];
+		out[1] = abc[(v >> 12) & 63];
+		out[2] = left > 1 ? abc[(v >> 6) & 63] : '=';
+		out[3] = left > 2 ? abc[v & 63] : '=';
+		put(w, out, 4);
+	}
+}
+
+void vj_device_begin(struct vj *w, const char *serial, const char *fw)
 {
 	puts_(w, w->devices > 0 ? ",{\"serial\":" : "{\"serial\":");
 	put_str(w, serial);
@@ -103,24 +126,44 @@ void vj_device_series(struct vj *w, const char *serial, const char *fw, const ch
 		puts_(w, ",\"fw\":");
 		put_str(w, fw);
 	}
-	puts_(w, ",\"observations\":[{\"type\":");
+	puts_(w, ",\"observations\":[");
+	w->obs = 0;
+}
+
+void vj_fhr_batch(struct vj *w, const char *type, const struct fhr_batch *b)
+{
+	puts_(w, w->obs > 0 ? ",{\"type\":" : "{\"type\":");
 	put_str(w, type);
+	puts_(w, ",\"seq\":");
+	put_i64(w, b->seq);
 	puts_(w, ",\"t0\":");
-	put_i64(w, t0_ms);
+	put_i64(w, b->t0_ms);
 	puts_(w, ",\"dt_ms\":");
-	put_i64(w, dt_ms);
+	put_i64(w, b->dt_ms);
 	puts_(w, ",\"v\":[");
-	for (size_t i = 0; i < n; i++) {
+	for (size_t i = 0; i < b->n; i++) {
 		if (i > 0) {
 			puts_(w, ",");
 		}
-		if (v[i] == 0) {
+		if (b->v[i] == 0) {
 			puts_(w, "null");
 		} else {
-			put_i64(w, v[i]);
+			put_i64(w, b->v[i]);
 		}
 	}
-	puts_(w, "]}]}");
+	puts_(w, "]");
+	if (b->sig_len > 0) {
+		puts_(w, ",\"sig\":\"");
+		put_base64(w, b->sig, b->sig_len);
+		puts_(w, "\"");
+	}
+	puts_(w, "}");
+	w->obs++;
+}
+
+void vj_device_end(struct vj *w)
+{
+	puts_(w, "]}");
 	w->devices++;
 }
 
@@ -130,10 +173,16 @@ size_t vj_batch_end(struct vj *w)
 	return w->overflow ? 0 : w->len;
 }
 
-size_t vj_device_series_max(size_t n)
+size_t vj_device_max(size_t batches)
 {
-	/* fixed text + two 32-char tokens + type + two 20-digit numbers, then
-	 * "null," per value
+	/* serial, fw (32-char tokens, quoted), fixed text, closing "]}" */
+	return 40 + 2 * 34 + batches * vj_fhr_batch_max();
+}
+
+size_t vj_fhr_batch_max(void)
+{
+	/* fixed text + type + seq, t0, dt (20 digits each) + "255," per value
+	 * + base64 signature
 	 */
-	return 160 + 2 * 34 + 32 + 2 * 20 + n * 5;
+	return 60 + 34 + 3 * 20 + FHR_BATCH_LEN * 4 + 4 * ((FHR_SIG_MAX + 2) / 3);
 }

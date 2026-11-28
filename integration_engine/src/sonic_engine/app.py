@@ -24,6 +24,7 @@ from .config import Settings
 from .forwarder import Forwarder, now_ms
 from .hospital import Hospital, make_hospital
 from .ingest import Ingestor, InvalidBatch
+from .signing import WearableVerifier
 from .store import Store
 from .tls import request_client_cn
 
@@ -37,7 +38,15 @@ def create_app(
 ) -> FastAPI:
     settings = settings or Settings()
     store = Store(settings.db_path)
-    ingestor = Ingestor(store, settings.contract_schema)
+    ingestor = Ingestor(
+        store,
+        settings.contract_schema,
+        WearableVerifier(settings.wearable_ca, settings.wearable_certs_dir),
+        settings.require_signatures,
+    )
+    if not settings.require_signatures:
+        log.warning("wearable signatures not required (SONIC_REQUIRE_SIGNATURES=0): "
+                    "unsigned fetal heart rate is accepted")
     forwarder = Forwarder(settings, store, hospital or make_hospital(settings, store))
 
     @asynccontextmanager
@@ -93,10 +102,11 @@ def create_app(
             return error(422, str(e))
         new = result.pop("new_batch")
         log.info(
-            "batch %s: %d accepted, %d duplicates%s",
+            "batch %s: %d accepted, %d duplicates, %d unverified%s",
             result["batch_id"],
             result["accepted"],
             result["duplicates"],
+            result["unverified"],
             "" if new else " (batch already received)",
         )
         return JSONResponse(result, status_code=202 if new else 200)

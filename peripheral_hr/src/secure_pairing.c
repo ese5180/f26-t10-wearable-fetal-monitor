@@ -14,6 +14,7 @@
 #include <zephyr/bluetooth/uuid.h>
 #include <zephyr/sys/printk.h>
 
+#include "led_status.h"
 #include "sonic_auth.h"
 #include "wearable_creds.h"
 
@@ -75,6 +76,7 @@ static void fail(const char *why, int err)
 {
 	printk("Secure pairing: gateway refused: %s (%d)\n", why, err);
 	state = FAILED;
+	led_status_failed();
 	if (conn != NULL) {
 		bt_conn_disconnect(conn, BT_HCI_ERR_AUTH_FAIL);
 	}

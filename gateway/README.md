@@ -9,11 +9,13 @@ Connects up to 4 XIAO wearables over Bluetooth and relays them to nRF Cloud
 - **XIAO updates:** the gateway asks nRF Cloud for each XIAO's release and
   streams it to the XIAO over MCUmgr SMP. No phone needed.
 - **Gateway updates:** its own FOTA from nRF Cloud, as before.
-- **Fetal heart rate:** each XIAO's Heart Rate Service readings go to the
-  integration engine (`../integration_engine/`) every 10 seconds, over HTTPS
-  with mutual TLS.
+- **Fetal heart rate:** each XIAO's signed readings (its own fetal heart rate
+  service) go to the integration engine (`../integration_engine/`) every 10
+  seconds, over HTTPS with mutual TLS, and are acknowledged back to the XIAO
+  once the engine has them.
 - **Time:** SNTP for the gateway, served to the XIAOs over the Bluetooth
-  Current Time Service so their Memfault events have real timestamps.
+  Current Time Service so their Memfault events and heart rate readings have
+  real timestamps.
 
 ## Source layout
 
@@ -26,7 +28,7 @@ Connects up to 4 XIAO wearables over Bluetooth and relays them to nRF Cloud
 | `src/ble/central.c` | Scans for XIAOs (by the MDS UUID), connects, pairs, discovers services |
 | `src/ble/link.h` | One Bluetooth connection and its GATT clients |
 | `src/ble/mds_client.c` | Reads a XIAO's serial/project key, receives its chunks, pauses/resumes its stream |
-| `src/ble/hrs_client.c` | Heart rate notifications (fetal bpm) into `uplink/vitals.c` |
+| `src/ble/fhr_client.c` | The XIAO's fetal heart rate service: signed batches into `uplink/vitals.c`, acknowledgements back |
 | `src/ble/smp_bt_client.c` | MCUmgr SMP *client* transport over GATT (Zephyr only has a server one) |
 | `src/xiao/xiao.c` | Registry of XIAOs, keyed by Memfault serial; outlives connections |
 | `src/xiao/xiao_ota.c` | XIAO update state machine and queue |
@@ -44,7 +46,7 @@ Each header starts with a comment explaining its part in more detail.
 
 | Thread | Runs |
 |---|---|
-| Bluetooth RX | All Bluetooth callbacks: connection setup, chunk queueing (`relay_push`), heart rate slots (`vitals_record_fhr`) |
+| Bluetooth RX | All Bluetooth callbacks: connection setup, chunk queueing (`relay_push`), fetal heart rate batches (`vitals_record_batch`) |
 | **uplink** (`src/uplink/uplink.c`) | All Memfault HTTPS (gateway data, XIAO chunks, release checks), SNTP, OTA steps, integration engine batches |
 | fota_download | Firmware downloads (gateway's own, or streaming a XIAO image) |
 | MCUmgr SMP work queue | SMP requests and responses for XIAO updates |
@@ -76,24 +78,38 @@ XIAO ──MDS notify──▶ BT RX: relay_push() ──per-XIAO FIFO──▶ 
 ## Fetal heart rate to the integration engine
 
 ```
-XIAO ──HRS notify──▶ BT RX: vitals_record_fhr() ──1 s slots per XIAO──▶ uplink, every 10 s:
-                                                                       one batch (contract JSON),
+XIAO ──FHR notify──▶ BT RX: vitals_record_batch() ──per-XIAO queue──▶ uplink, every 10 s:
+     ◀──acknowledge─────────────────────────────────────────────────  one batch (contract JSON),
                                                                        POST https://<engine>:8443/v1/ingest
 ```
 
-- The XIAO's standard Heart Rate Service carries the **fetal** heart rate,
-  once a second. Every reading is sent (1 s slots,
-  `CONFIG_GATEWAY_VITALS_DT_MS`); a slot without one is sent as `null`. The
-  engine forwards each batch to OpenEMR as a live trace and also makes the
-  per-minute summaries: the gateway does no averaging. Times are the gateway's SNTP clock on arrival, and nothing is kept
-  before the clock is set.
+- The XIAO's own fetal heart rate service (`../common/fhr_wire/fhr_wire.h`)
+  sends one reading per second in batches of 5. The XIAO numbers,
+  timestamps and signs each batch (SEC 04), and the gateway passes them on
+  unchanged; the engine checks the signatures. The engine makes the live
+  trace and the per-minute summaries for OpenEMR: the gateway does no
+  averaging and needs no clock of its own for the readings.
+- **Nothing is lost:** the XIAO keeps its readings (3 hours) until the gateway
+  acknowledges them, and the gateway acknowledges only after the engine
+  accepted the POST that carried them. If the gateway loses power or the
+  connection drops first, the XIAO resends on its next connection (to this
+  or another gateway) and the engine drops the repeats (contract
+  "Delivery"). The XIAO sends at most 20 readings past its last
+  acknowledgement, so each XIAO's queue here holds 4 batches.
+- **Live first, then catching up:** after a gap, the XIAO sends its newest
+  batch first, then the backlog newest to oldest, a few batches per
+  acknowledgement; each batch is acknowledged on its own. While a POST holds
+  old readings (or a full backlog window), the next one goes after 1 s
+  (`CONFIG_GATEWAY_VITALS_CATCHUP_MS`) instead of 10 s, so a backlog drains
+  at several times real time while the current value stays live.
 - The batch format is `../contract/README.md`; `tests/vitals_json/run.py`
   checks the gateway's JSON against the contract schema on the host.
 - A batch is kept unchanged (same `batch_id`, `<serial>-<boot>-<seq>`) until
-  the engine accepts it. 400/413/422 drop it (the engine will never take it);
-  anything else is retried after 30 s, doubling to 10 min. Each XIAO keeps 3
-  minutes of values meanwhile (`CONFIG_GATEWAY_VITALS_SLOTS`); older ones are
-  dropped first. Batches go every 10 s (`CONFIG_GATEWAY_VITALS_PERIOD_SECS`).
+  the engine accepts it. 400/413/422 drop it (the engine will never take it;
+  its readings are acknowledged too, so the XIAO doesn't resend them
+  forever); anything else is retried after 30 s, doubling to 10 min, while
+  the XIAOs keep their readings. Batches go every 10 s
+  (`CONFIG_GATEWAY_VITALS_PERIOD_SECS`).
 - **Mutual TLS.** The gateway checks that the engine's certificate chains to
   our server CA and names `CONFIG_GATEWAY_ENGINE_HOST`, and presents its own
   certificate, whose CN must be the gateway's serial (its Wi-Fi MAC, as in

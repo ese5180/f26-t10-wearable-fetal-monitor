@@ -12,12 +12,15 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "fhr_wire.h"
+
 struct vj {
 	char *buf;
 	size_t cap;
 	size_t len;
 	bool overflow; /* something didn't fit: the batch must not be sent */
 	int devices;   /* devices written so far */
+	int obs;       /* observations of the current device */
 };
 
 void vj_init(struct vj *w, char *buf, size_t cap);
@@ -28,15 +31,20 @@ bool vj_safe_token(const char *s);
 void vj_batch_begin(struct vj *w, const char *gateway_serial, uint32_t boot, uint32_t seq,
 		    const char *gateway_fw, int64_t sent_at_ms);
 
+/* One device: begin, then one observation per XIAO batch, then end. fw may be NULL. */
+void vj_device_begin(struct vj *w, const char *serial, const char *fw);
+
 /*
- * One device with one series observation. v[i] == 0 is written as null.
- * fw may be NULL (left out).
+ * One XIAO batch as a series observation with its seq and signature
+ * (contract/README.md). v[i] == 0 is written as null.
  */
-void vj_device_series(struct vj *w, const char *serial, const char *fw, const char *type,
-		      int64_t t0_ms, uint32_t dt_ms, const uint8_t *v, size_t n);
+void vj_fhr_batch(struct vj *w, const char *type, const struct fhr_batch *b);
+
+void vj_device_end(struct vj *w);
 
 /* Closes the batch. Returns the length, or 0 if anything overflowed. */
 size_t vj_batch_end(struct vj *w);
 
-/* Upper bound of the bytes vj_device_series() adds for n values. */
-size_t vj_device_series_max(size_t n);
+/* Upper bounds of the bytes a device with this many batches, and one batch, add. */
+size_t vj_device_max(size_t batches);
+size_t vj_fhr_batch_max(void);

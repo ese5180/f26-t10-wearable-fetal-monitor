@@ -17,6 +17,12 @@ target_sources(app PRIVATE
 
 zephyr_library_include_directories(${ZEPHYR_BASE}/samples/bluetooth)
 
+# Fetal heart rate wire format shared with the gateway (src/fhr.c)
+target_sources(app PRIVATE
+  ${CMAKE_CURRENT_SOURCE_DIR}/../common/fhr_wire/fhr_wire.c
+  ${CMAKE_CURRENT_SOURCE_DIR}/../common/fhr_wire/fhr_ledger.c)
+target_include_directories(app PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../common/fhr_wire)
+
 # Certificate handshake shared with the gateway (src/secure_pairing.c)
 if(CONFIG_WEARABLE_SECURE_PAIRING)
   target_sources(app PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../common/sonic_auth/sonic_auth.c)

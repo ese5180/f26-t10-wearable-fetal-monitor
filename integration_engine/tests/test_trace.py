@@ -60,8 +60,8 @@ def test_long_series_split_into_chunks(app, hospital, settings):
     samples = [Sample(DEV, "fetal_heart_rate", T0 + i * 1000, 140, True, 1000) for i in range(150)]
     store.ingest("b-1-1", "gw", [(DEV, None)], samples, 1, T0)
     fw(app, hospital, settings, T0 + 200_000).tick()
-    assert [len(t.values) for t in hospital.traces] == [60, 60, 30]
-    assert [t.t0_ms for t in hospital.traces] == [T0, T0 + 60_000, T0 + 120_000]
+    assert [len(t.values) for t in sorted(hospital.traces, key=lambda t: t.t0_ms)] == [60, 60, 30]
+    assert [t.t0_ms for t in hospital.traces] == [T0 + 120_000, T0 + 60_000, T0]  # newest first
 
 
 def test_single_values_are_not_traced(app, hospital, settings):
@@ -108,3 +108,15 @@ def test_database_from_before_traces_is_upgraded(tmp_path):
     assert store.make_traces(60) == 0  # old samples have no interval: not traced
     cols = {r[1] for r in sqlite3.connect(path).execute("PRAGMA table_info(samples)")}
     assert {"dt_ms", "trace_key"} <= cols
+
+
+def test_newest_trace_forwarded_first(app, hospital, settings):
+    """After a gap, the current heart rate reaches the hospital before the
+    backlog that fills the gap in (the XIAO sends live data first, too)."""
+    store: Store = app.state.store
+    store.assign(DEV, "patient-a", 0)
+    old = [Sample(DEV, "fetal_heart_rate", T0 + i * 1000, 140, True, 1000) for i in range(5)]
+    new = [Sample(DEV, "fetal_heart_rate", T0 + 600_000 + i * 1000, 150, True, 1000) for i in range(5)]
+    store.ingest("b-1-1", "gw", [(DEV, None)], new + old, 2, T0)
+    store.make_traces(60)
+    assert store.due_traces(T0 + 700_000, limit=1)[0].t0_ms == T0 + 600_000

@@ -73,6 +73,12 @@ if ($patient > 0) {
 (function () {
     const DATA_URL = 'trace_data.php';
     const POLL_MS = 5000;
+    // Between polls only newer points are fetched, but readings a wearable
+    // buffered during a gap arrive later for earlier times: re-fetch the
+    // whole window this often (less often for long windows, which are big)
+    const FULL_MS_SHORT = 30000;   // windows up to an hour
+    const FULL_MS_LONG = 300000;   // longer windows
+    let lastFull = 0;
     const GAP_MS = 3000; // break the line where no value came for this long
     let windowMin = 30;
     let points = [];     // [t_ms, bpm], oldest first
@@ -144,6 +150,12 @@ if ($patient > 0) {
 
     async function load(full) {
         const now = Date.now();
+        if (now - lastFull >= (windowMin <= 60 ? FULL_MS_SHORT : FULL_MS_LONG)) {
+            full = true;
+        }
+        if (full) {
+            lastFull = now;
+        }
         const from = full || points.length === 0 ? now - windowMin * 60000 : points[points.length - 1][0] + 1;
         try {
             const r = await fetch(DATA_URL + '?from=' + from, {credentials: 'same-origin'});

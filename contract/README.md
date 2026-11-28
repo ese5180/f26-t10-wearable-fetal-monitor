@@ -31,7 +31,7 @@ engine (`integration_engine/`) both follow this document.
 | Method / path | `POST /v1/ingest` |
 | Body | `application/json`, one batch, at most 16 KB |
 | Security | HTTPS (TLS 1.2+) with mutual TLS, always. The gateway verifies the engine's certificate against the server CA, and presents its own certificate from the gateway CA whose CN is its serial. A gateway may only send batches as itself: `gateway.serial` and the `batch_id` prefix must equal its certificate's CN. No tokens or passwords (`pki/make-certs.sh`, `integration_engine/README.md` "Security") |
-| Sender | The gateway's uplink thread, about every 60 s while any XIAO has data (Kconfig) |
+| Sender | The gateway's uplink thread, every 10 s while any XIAO has data (Kconfig) |
 
 The gateway sends one request at a time and waits for the response before
 sending the next batch.
@@ -49,7 +49,7 @@ sending the next batch.
 Response body (informational; the gateway only needs the status code):
 
 ```json
-{ "batch_id": "F4CE36A0B1C2-3-128", "accepted": 24, "duplicates": 0, "dropped": 1, "unknown_types": [] }
+{ "batch_id": "F4CE36A0B1C2-3-128", "accepted": 24, "duplicates": 0, "dropped": 1, "unverified": 0, "unknown_types": [] }
 ```
 
 ## Batch format
@@ -99,21 +99,24 @@ One of two shapes:
 
 **Single value:** `{ "type", "t", "v" }`
 
-**Series** of evenly spaced values: `{ "type", "t0", "dt_ms", "v": [ ... ] }`.
+**Series** of evenly spaced values: `{ "type", "t0", "dt_ms", "v": [ ... ] }`,
+plus `seq` and `sig` when the wearable signed it ([Signed readings](#signed-readings)).
 Value *i* was measured at `t0 + i × dt_ms`. `null` means no value for that
 slot (sensor lost contact, value out of range); the engine skips it.
 
 | Field | Type | Meaning |
 |---|---|---|
 | `type` | string | Key into the [type registry](#type-registry) (lowercase, `a-z0-9_`) |
-| `t`, `t0` | int | Unix time in milliseconds (UTC): when the gateway received the value ([Timestamps](#timestamps)) |
+| `t`, `t0` | int | Unix time in milliseconds (UTC): when the value was measured ([Timestamps](#timestamps)) |
 | `dt_ms` | int | Spacing of a series, 100 ms to 1 h |
 | `v` | number, or array of number/null | Value(s), in the **unit from the registry** (units are not repeated in the batch) |
 | `q` | int 0–100, or array | Optional signal quality, same shape as `v` (planned for ultrasound data) |
+| `seq` | int 0–2³²−1 | Series only: the wearable's number for the first value (it counts readings from its boot) |
+| `sig` | string | Series only: base64 signature by the wearable ([Signed readings](#signed-readings)); needs `seq` |
 
-The gateway downsamples before sending (default: one fetal heart rate value per
-5 s, from the most recent notification in each slot), so a series is usually
-12 values per minute per XIAO.
+The gateway passes the XIAO's batches on unchanged: each fetal heart rate
+series is one XIAO batch of 5 readings, 1 s apart, with its `seq` and `sig`.
+A device usually has two of them per POST.
 
 ### Forward compatibility
 
@@ -133,7 +136,7 @@ add it to the engine's mapping. The gateway's upload code doesn't change.
 
 | `type` | Unit (UCUM) | Valid range | Source today | FHIR mapping |
 |---|---|---|---|---|
-| `fetal_heart_rate` | `/min` | 50–240 | XIAO's BLE Heart Rate Service: its value is fetal bpm (**simulated** for now) | `Observation`, category `vital-signs`, LOINC **55283-6** "Fetal Heart rate" (in OpenEMR: Observation form, via `emr-demo/oe-module-sonic`) |
+| `fetal_heart_rate` | `/min` | 50–240 | XIAO's fetal heart rate service (`common/fhr_wire`), **signed** (**simulated** values for now) | `Observation`, category `vital-signs`, LOINC **55283-6** "Fetal Heart rate" (in OpenEMR: Observation form, via `emr-demo/oe-module-sonic`) |
 | `heart_rate` | `/min` | 20–300 | None (reserved for maternal heart rate) | `Observation`, category `vital-signs`, LOINC **8867-4** "Heart rate" |
 | `ambient_temperature` | `Cel` | −20–60 | Planned: XIAO's BME280 over the Environmental Sensing Service | `Observation` on the `Device` (not the patient), category `device`; it's room temperature, not a patient vital |
 | `body_temperature` | `Cel` | 30–45 | None (reserved, in case a skin/body sensor is added) | `Observation`, category `vital-signs`, LOINC **8310-5** "Body temperature" |
@@ -198,9 +201,67 @@ Three layers, so resends never duplicate data:
 
 ## Timestamps
 
-Every time in a batch is the gateway's clock (SNTP) at the moment it received
-the value. Bluetooth notifications reach the gateway within moments of being
-sent, and nothing is buffered on the XIAO, so that's when it was measured.
-Values the XIAO produces while disconnected are never sent; a gap in the data
-is a gap in the connection. If the gateway has no time yet (no SNTP since
-boot), it drops values rather than sending wrong times.
+Every reading's time is the **XIAO's** clock when it was measured. The XIAO
+sets its clock from the gateway (Current Time Service, the gateway's SNTP
+time) and fixes the offset at the first sync after boot, so a reading resent
+later, through any gateway, has exactly the same time. Readings are kept on
+the XIAO until the engine has them (below), so they may arrive minutes or
+hours after they were measured. `sent_at` is the gateway's own clock, `0` if
+it has none yet; the engine doesn't depend on it.
+
+## Signed readings
+
+Types marked signed in the engine's registry (`fetal_heart_rate`) are only
+kept if the wearable signed them (SEC 04), so neither the gateway nor
+anything between it and the engine can change or invent readings. The engine
+drops a signed-type series without a valid signature and counts it in
+`unverified` (the rest of the batch is kept; `202`).
+
+- **Key:** each XIAO has a wearable certificate (CN = its serial) from the
+  wearable CA, made with `pki/make-certs.sh wearable <serial>`. The engine
+  reads `<serial>.crt` from its wearable certificates directory
+  (`SONIC_WEARABLE_CERTS_DIR`, default `pki/out/wearables`) and checks it
+  was issued by the wearable CA (`SONIC_WEARABLE_CA`).
+- **What is signed:** ECDSA P-256 with SHA-256, DER, base64 in `sig`, over
+  `"SonicFHR1"` followed by the batch as the XIAO sent it, little-endian:
+
+  | Bytes | Field |
+  |---|---|
+  | 1 | version, `1` |
+  | 4 | `seq` |
+  | 8 | `t0` (signed) |
+  | 2 | `dt_ms` |
+  | 1 | number of values, 1–5 |
+  | 1 each | the values as whole bpm, `null` = 0 |
+
+  The engine rebuilds these bytes from the JSON. `common/fhr_wire` (C) and
+  `integration_engine/src/sonic_engine/signing.py` (Python) are tested
+  against the same bytes.
+- **Turning it off** for development: `SONIC_REQUIRE_SIGNATURES=0` accepts
+  unsigned series. A signature that is present must still be valid.
+
+## Delivery: XIAO → gateway → engine
+
+The XIAO keeps every reading until the engine has it (up to 3 hours,
+`CONFIG_WEARABLE_FHR_BUFFER_SECS`), which covers disconnections and roaming
+(SRS 04/05):
+
+1. The XIAO sends numbered 5-reading batches. **The newest goes first**, as
+   soon as it is complete, so the current heart rate is never stuck behind a
+   backlog; the backlog follows newest to oldest, so the recent past fills
+   in first. At most 20 readings wait for acknowledgement, and the backlog
+   always leaves room for the next live batch.
+2. The gateway posts them. Only when the engine answers `2xx` (or rejects the
+   POST for good) does it acknowledge each batch to the XIAO, which then
+   frees them.
+3. If an acknowledgement never arrives (gateway lost power, connection
+   dropped, XIAO moved to another gateway), the XIAO sends those readings
+   again on its next connection, or after a minute without any
+   acknowledgement. The engine stores each value once (keyed by serial,
+   type and time, [Idempotency](#idempotency)), so a resend changes
+   nothing, and readings may arrive in any order.
+
+The engine also forwards to the hospital newest first.
+
+If the buffer fills (engine unreachable for longer than that), the XIAO
+drops its oldest readings.

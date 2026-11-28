@@ -13,9 +13,16 @@ gateway <serial>); --gateway-serial must match that certificate's CN.
                                           30 minutes of history, sent at once
   uv run gateway-sim --duplicate --count 1    send each batch twice
   uv run gateway-sim --invalid            one bad batch, expect 422
+
+Fetal heart rate is sent like a real XIAO's: 5-reading batches, numbered
+(seq) and signed with that XIAO's wearable key, which the engine requires
+(SONIC_REQUIRE_SIGNATURES). Make a key for each simulated XIAO first:
+  pki/make-certs.sh wearable 5100000000000001   (and ...0002, ...)
+Without one, its readings go unsigned and the engine drops them.
 """
 
 import argparse
+import base64
 import math
 import random
 import sys
@@ -26,7 +33,11 @@ from pathlib import Path
 
 import httpx
 
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec
+
 from .config import PKI
+from .signing import BATCH_MAX, LABEL, signed_body
 from .tls import client_context
 
 DROP = {400, 413, 422}  # the engine will never accept these: drop, don't resend
@@ -50,6 +61,32 @@ class SimXiao:
         accel = 18 if t < self.accel_until else 0
         drift = 4 * math.sin(t / 600 + self.phase)  # slow wander over ~1 h
         return round(self.baseline + drift + accel + self.rng.gauss(0, 3))
+
+    def key(self):
+        """This XIAO's wearable key (pki/make-certs.sh wearable <serial>), or None."""
+        if not hasattr(self, "_key"):
+            path = PKI / "wearables" / f"{self.serial}.key"
+            self._key = (serialization.load_pem_private_key(path.read_bytes(), None)
+                         if path.exists() else None)
+            if self._key is None:
+                print(f"warning: {path} missing, {self.serial} sends unsigned readings "
+                      f"(run pki/make-certs.sh wearable {self.serial})")
+        return self._key
+
+    def fhr_batches(self, start: float, n: int, dt: float) -> list[dict]:
+        """n readings from start as the XIAO sends them: batches of 5, signed."""
+        dt_ms = int(dt * 1000)
+        out = []
+        for i in range(0, n, BATCH_MAX):
+            t0 = int(start * 1000) + i * dt_ms
+            values = [self.fhr(start + (i + j) * dt) for j in range(min(BATCH_MAX, n - i))]
+            obs = {"type": "fetal_heart_rate", "seq": (t0 // dt_ms) % 2**32, "t0": t0,
+                   "dt_ms": dt_ms, "v": [None if v is None else max(1, min(255, v)) for v in values]}
+            if self.key() is not None:
+                der = self.key().sign(LABEL + signed_body(obs), ec.ECDSA(hashes.SHA256()))
+                obs["sig"] = base64.b64encode(der).decode()
+            out.append(obs)
+        return out
 
     def ambient_c(self, t: float) -> float:
         return round(22 + 1.5 * math.sin(t / 1800 + self.phase) + self.rng.gauss(0, 0.1), 1)
@@ -82,14 +119,7 @@ class Sim:
         self.seq += 1
         devices = []
         for x in self.xiaos:
-            obs = [
-                {
-                    "type": "fetal_heart_rate",
-                    "t0": int(start * 1000),
-                    "dt_ms": int(self.a.dt * 1000),
-                    "v": [x.fhr(start + i * self.a.dt) for i in range(n)],
-                }
-            ]
+            obs = x.fhr_batches(start, n, self.a.dt)
             if not self.a.no_temp:
                 obs.append({"type": "ambient_temperature", "t": int(start * 1000), "v": x.ambient_c(start)})
             devices.append({"serial": x.serial, "fw": "0.0.0-sim", "observations": obs})

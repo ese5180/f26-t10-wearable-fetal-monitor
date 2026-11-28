@@ -36,7 +36,7 @@ int main(void)
 	// CS: creates the uplink work queue and sets up the hook for Memfault's get_device_info
 	// The hook uses the thread it's called from to determine which device's info to send to Memfault (a XIAO or the gateway)
 	uplink_init();
-	// CS: sets up an array of xiao structs holding the BLE link (the BLE connection with the xiao, the GATT clients so SMP, MDS, and HRS), 
+	// CS: sets up an array of xiao structs holding the BLE link (the BLE connection with the xiao, the GATT clients so SMP, MDS, and fetal heart rate), 
 	// Memfault ID, and OTA
 	// A BLE link represents the active connection whereas the xiao struct contains data that must persist (such as remaining MDS work)
 	xiao_registry_init();

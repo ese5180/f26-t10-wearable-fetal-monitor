@@ -36,6 +36,19 @@ never leaves its owner.
 - uvicorn verifies client certificates itself, but doesn't tell the app which
   one was used; `src/sonic_engine/tls.py` adds that (the CN) to each request.
 
+**Wearable → engine: signed readings (SEC 04).**
+- Each XIAO signs its fetal heart rate batches with its own key; its
+  certificate comes from the **wearable CA** (CN = its serial). The engine
+  checks every signature itself (`src/sonic_engine/signing.py`), so it
+  doesn't have to trust the gateway with the readings; unsigned or altered
+  ones are dropped and counted as `unverified` (contract "Signed readings").
+- The engine reads each XIAO's certificate from `SONIC_WEARABLE_CERTS_DIR`
+  (default `../pki/out/wearables`, where `pki/make-certs.sh wearable <serial>`
+  writes it) and checks it against `SONIC_WEARABLE_CA`. A new XIAO's
+  certificate is picked up without restarting. On another host, copy
+  `wearable-ca.crt` and the `wearables/*.crt` files (not the keys).
+- For development only, `SONIC_REQUIRE_SIGNATURES=0` accepts unsigned readings.
+
 **Engine → OpenEMR: verified TLS + SMART Backend Services.**
 - OpenEMR's HTTPS certificate is signed by our server CA (mounted into the
   container by `emr-demo/docker-compose.yml`), and the engine always verifies
@@ -177,7 +190,9 @@ uv run sonic-engine devices
    ```
    In OpenEMR, open the patient and link the wearable's serial on the **Fetal
    Heart Rate** card. With the simulator (`uv run gateway-sim`), its XIAOs are
-   `5100000000000001`, `5100000000000002`, ...
+   `5100000000000001`, `5100000000000002`, ...; give each a key first
+   (`pki/make-certs.sh wearable 5100000000000001`), since the engine only
+   keeps signed readings.
 6. In OpenEMR, open the patient: the dashboard's **Fetal Heart Rate** card
    shows the latest value and the last 10 minutes (refreshes every 5 s), and
    **Full trace** opens the whole trace; the encounter "Continuous fetal

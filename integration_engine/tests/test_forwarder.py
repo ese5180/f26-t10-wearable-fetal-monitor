@@ -94,7 +94,7 @@ def test_reassign_splits_by_time(app, hospital, settings):
         T0,
     )
     forwarder(app, hospital, settings, [T0 + 300_000]).tick()
-    assert [(r.t_ms, r.patient_id) for r in hospital.sent] == [(T0, "patient-a"), (T0 + 60_000, "patient-b")]
+    assert sorted((r.t_ms, r.patient_id) for r in hospital.sent) == [(T0, "patient-a"), (T0 + 60_000, "patient-b")]
 
 
 def test_temporary_error_pauses_all_sending(client, app, hospital, settings, batch):

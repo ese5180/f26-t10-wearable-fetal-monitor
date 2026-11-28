@@ -64,7 +64,7 @@ def test_unlink_period_respected(app, settings):
     h = SyncingHospital()
     h.rows = [(DEV, "A", 0, T0 + 60_000), (DEV, "B", T0 + 60_000, None)]
     fw(app, settings, h, [T0 + 300_000]).tick()
-    assert [(r.t_ms, r.patient_id) for r in h.sent] == [(T0, "A"), (T0 + 60_000, "B")]
+    assert sorted((r.t_ms, r.patient_id) for r in h.sent) == [(T0, "A"), (T0 + 60_000, "B")]
     assert sorted(t.patient_id for t in h.traces) == ["A", "B"]
 
 

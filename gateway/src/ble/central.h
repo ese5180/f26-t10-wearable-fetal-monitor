@@ -6,8 +6,8 @@
  * through (see enum link_step in link.h):
  *
  *   pair → ATT MTU exchange → discover MDS → read serial and project key
- *   → look up (or create) the XIAO's registry record → discover HRS and SMP
- *   → subscribe, one at a time (heart rate, SMP responses, MDS chunks) → ready
+ *   → look up (or create) the XIAO's registry record → discover the fetal heart rate service and SMP
+ *   → subscribe, one at a time (fetal heart rate, SMP responses, MDS chunks) → ready
  *
  * With CONFIG_GATEWAY_SECURE_PAIRING the order is instead: ATT MTU
  * exchange → (in the discovery queue) certificate handshake and level 4

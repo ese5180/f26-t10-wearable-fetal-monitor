@@ -11,6 +11,8 @@ from sonic_engine.config import REPO_ROOT, Settings
 
 EXAMPLE = json.loads((REPO_ROOT / "contract" / "examples" / "batch.json").read_text())
 GATEWAY = EXAMPLE["gateway"]["serial"]
+WEARABLE = "7BA7BD6C04540382"
+OTHER_WEARABLE = "0123456789ABCDEF"
 
 
 class FakeHospital:
@@ -56,6 +58,8 @@ def settings(tmp_path):
         db_path=tmp_path / "engine.db",
         reading_interval_s=60,
         window_grace_s=90,
+        # The example batch is unsigned; test_signatures.py turns this on
+        require_signatures=False,
     )
 
 
@@ -88,6 +92,7 @@ def pki(tmp_path_factory):
     d = tmp_path_factory.mktemp("pki")
     script = d / "make-certs.sh"
     shutil.copy(REPO_ROOT / "pki" / "make-certs.sh", script)
-    for args in (["init"], ["gateway", GATEWAY], ["gateway", "OTHERGW"]):
+    for args in (["init"], ["gateway", GATEWAY], ["gateway", "OTHERGW"],
+                 ["wearable", WEARABLE], ["wearable", OTHER_WEARABLE]):
         subprocess.run(["bash", str(script), *args], check=True, capture_output=True)
     return d / "out"

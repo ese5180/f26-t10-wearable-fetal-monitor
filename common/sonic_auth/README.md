@@ -23,7 +23,7 @@ per pair.
 5. The gateway reads the XIAO's Memfault serial and drops the link if it
    isn't the serial in the XIAO's certificate (its CN).
 
-On the XIAO, MDS, the heart rate notifications and the gateway clock need
+On the XIAO, MDS, the fetal heart rate service and the gateway clock need
 that level 4 link. Phones can still pair the old way (Just Works) to update
 firmware with MCUmgr, but they get no patient data. SMP stays open so
 `peripheral_hr/tools/ble_update.sh` keeps working; MCUboot still only boots

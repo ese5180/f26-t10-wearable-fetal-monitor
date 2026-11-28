@@ -351,7 +351,9 @@ class Store:
         rows = self._conn().execute(
             "SELECT key, device_serial, type, t0_ms, dt_ms, data, patient_id, attempts"
             " FROM traces WHERE state = 'pending' AND next_try_ms <= ?"
-            " ORDER BY t0_ms LIMIT ?",
+            # Newest first: after a gap, the current heart rate reaches the
+            # hospital before the backlog that fills the gap in
+            " ORDER BY t0_ms DESC LIMIT ?",
             (now_ms, limit),
         ).fetchall()
         return [
@@ -364,7 +366,7 @@ class Store:
         rows = self._conn().execute(
             "SELECT key, device_serial, type, t_ms, value, samples, patient_id, state, attempts"
             " FROM readings WHERE state = 'pending' AND next_try_ms <= ?"
-            " ORDER BY t_ms LIMIT ?",
+            " ORDER BY t_ms DESC LIMIT ?",  # newest first, as for traces
             (now_ms, limit),
         ).fetchall()
         return [Reading(**dict(r)) for r in rows]

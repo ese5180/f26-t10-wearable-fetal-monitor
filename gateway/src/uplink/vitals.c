@@ -14,6 +14,7 @@
 #include <zephyr/net/tls_credentials.h>
 #include <zephyr/sys/clock.h>
 
+#include "../ble/fhr_client.h"
 #include "engine_creds.h"
 #include "uplink.h"
 #include "vitals_json.h"
@@ -21,7 +22,6 @@
 
 LOG_MODULE_REGISTER(vitals, LOG_LEVEL_INF);
 
-#define DT_MS            CONFIG_GATEWAY_VITALS_DT_MS
 #define VALID_AFTER_MS   1672531200000LL /* 2023-01-01: clock was set */
 #define RETRY_MIN_SECS   30
 #define RETRY_MAX_SECS   600
@@ -53,66 +53,48 @@ static bool now_ms(int64_t *ms)
 	return *ms > VALID_AFTER_MS;
 }
 
-/* ---- Queues (lock held) ---- */
-
-static void drop_front(struct vitals_queue *q, int64_t n)
-{
-	if (n >= q->count) {
-		q->first_slot += n;
-		q->count = 0;
-		return;
-	}
-	memmove(q->v, q->v + n, q->count - n);
-	q->count -= n;
-	q->first_slot += n;
-}
+/* ---- Queues ---- */
 
 void vitals_queue_init(struct vitals_queue *q)
 {
 	k_spinlock_key_t key = k_spin_lock(&lock);
 
-	q->first_slot = 0;
 	q->count = 0;
 	k_spin_unlock(&lock, key);
 }
 
-void vitals_record_fhr(struct xiao *dev, uint16_t bpm)
+void vitals_record_batch(struct xiao *dev, const struct fhr_batch *b)
 {
-	int64_t t;
-
-	if (dev == NULL || bpm == 0 || !now_ms(&t)) {
-		return; /* no time yet: drop rather than send a wrong one */
+	if (dev == NULL) {
+		return;
 	}
-	if (bpm > UINT8_MAX) {
-		bpm = UINT8_MAX; /* the engine drops values outside 50-240 */
-	}
-
-	int64_t slot = t / DT_MS;
 	k_spinlock_key_t key = k_spin_lock(&lock);
 	struct vitals_queue *q = &dev->vitals;
+	bool full = false;
 
-	if (q->count == 0) {
-		q->first_slot = slot;
-	}
-	int64_t idx = slot - q->first_slot;
-
-	if (idx >= 0) {
-		if (idx >= CONFIG_GATEWAY_VITALS_SLOTS) {
-			/* Full: the oldest values go */
-			drop_front(q, idx - CONFIG_GATEWAY_VITALS_SLOTS + 1);
-			if (q->count == 0) {
-				q->first_slot = slot;
-			}
-			idx = slot - q->first_slot;
+	for (int i = 0; i < q->count; i++) {
+		if (q->b[i].seq == b->seq) {
+			goto out; /* already have it (a resend) */
 		}
-		if (idx >= q->count) {
-			memset(&q->v[q->count], 0, idx - q->count);
-			q->count = idx + 1;
-		}
-		q->v[idx] = (uint8_t)bpm; /* latest in the slot wins */
 	}
-	/* idx < 0: the clock stepped back; ignore until it catches up */
+	if (q->count < VITALS_QUEUE_LEN) {
+		q->b[q->count++] = *b;
+	} else {
+		full = true; /* the XIAO's window should prevent this */
+	}
+out:
 	k_spin_unlock(&lock, key);
+	if (full) {
+		LOG_WRN("%s: queue full, readings %u.. dropped (the XIAO resends them)",
+			dev->id.serial, b->seq);
+	}
+}
+
+void vitals_clear(struct xiao *dev)
+{
+	if (dev != NULL) {
+		vitals_queue_init(&dev->vitals);
+	}
 }
 
 bool vitals_pending(struct xiao *dev)
@@ -121,79 +103,98 @@ bool vitals_pending(struct xiao *dev)
 }
 
 /*
- * Move up to max ended slots out of dev's queue into out, without leading
- * or trailing empty slots. Returns how many were copied (0: nothing to send)
- * and their first slot in *first.
+ * Move up to max of dev's queued batches into out (in the order the XIAO
+ * sent them: live first). Returns how many.
  */
-static size_t take(struct xiao *dev, int64_t now_slot, uint8_t *out, size_t max, int64_t *first)
+static size_t take(struct xiao *dev, struct fhr_batch *out, size_t max)
 {
 	k_spinlock_key_t key = k_spin_lock(&lock);
 	struct vitals_queue *q = &dev->vitals;
-	int64_t ended = MIN((int64_t)q->count, now_slot - q->first_slot);
-	size_t lead = 0;
-	size_t n;
+	size_t n = MIN((size_t)q->count, max);
 
-	if (ended <= 0) {
-		k_spin_unlock(&lock, key);
-		return 0;
-	}
-	while (lead < (size_t)ended && q->v[lead] == 0) {
-		lead++;
-	}
-	n = MIN((size_t)ended - lead, max);
-	*first = q->first_slot + lead;
-	memcpy(out, &q->v[lead], n);
-	drop_front(q, lead + n);
+	memcpy(out, q->b, n * sizeof(out[0]));
+	memmove(q->b, q->b + n, (q->count - n) * sizeof(q->b[0]));
+	q->count -= n;
 	k_spin_unlock(&lock, key);
-
-	while (n > 0 && out[n - 1] == 0) {
-		n--;
-	}
 	return n;
 }
 
 /* ---- Batches (uplink thread) ---- */
 
+/* What a POST acknowledges once the engine accepts it */
+static struct {
+	char serial[MFLT_ID_STR_MAX];
+	uint8_t count;
+	struct fhr_range ranges[VITALS_QUEUE_LEN]; /* one per batch taken */
+} inflight[XIAO_SLOTS];
+static int inflight_count;
+/* The batch being sent holds old readings: a XIAO is working through a backlog */
+static bool catching_up;
+
 /* Builds the next batch into batch[]. False: nothing to send. */
 static bool build_batch(void)
 {
-	static uint8_t values[CONFIG_GATEWAY_VITALS_SLOTS];
+	static struct fhr_batch taken[VITALS_QUEUE_LEN];
 	struct vj w;
 	struct xiao *dev;
 	int64_t now;
 	int pos = -1;
 
 	if (!now_ms(&now)) {
-		return false;
+		now = 0; /* the contract's "no time yet"; readings carry the XIAO's times */
 	}
-	int64_t now_slot = now / DT_MS;
-
+	inflight_count = 0;
+	catching_up = false;
 	vj_init(&w, batch, sizeof(batch));
 	vj_batch_begin(&w, gw_serial, engine_boot_count(), seq + 1, APP_VERSION_STRING, now);
 
 	while ((dev = xiao_pin_next(&pos)) != NULL) {
 		size_t room = sizeof(batch) - w.len;
-		size_t fixed = vj_device_series_max(0) + 8; /* + closing "]}" */
-		int64_t first;
+		size_t fits;
 		size_t n;
 
-		if (!vj_safe_token(dev->id.serial)) {
-			LOG_WRN("XIAO serial not usable in a batch, skipped");
+		if (!vj_safe_token(dev->id.serial) || inflight_count == ARRAY_SIZE(inflight)) {
 			xiao_unpin(dev);
 			continue;
 		}
-		if (room <= fixed + 5) {
+		if (room <= vj_device_max(1) + 8) { /* + closing "]}" */
 			xiao_unpin(dev); /* full: the rest goes in the next batch */
 			break;
 		}
-		n = take(dev, now_slot, values, MIN((room - fixed) / 5, sizeof(values)), &first);
+		fits = (room - 8 - vj_device_max(0)) / vj_fhr_batch_max();
+		n = take(dev, taken, MIN(fits, ARRAY_SIZE(taken)));
 		if (n > 0) {
 			const char *fw = dev->id.ota_info_valid && vj_safe_token(dev->id.sw_version)
 						 ? dev->id.sw_version
 						 : NULL;
 
-			vj_device_series(&w, dev->id.serial, fw, OBS_TYPE, first * DT_MS, DT_MS,
-					 values, n);
+			vj_device_begin(&w, dev->id.serial, fw);
+			for (size_t i = 0; i < n; i++) {
+				vj_fhr_batch(&w, OBS_TYPE, &taken[i]);
+			}
+			/* Behind: the XIAO filled the window it allows a backlog
+			 * (live data alone is 2 batches per round), or the
+			 * readings are old. The oldest batch is the last one sent.
+			 */
+			int64_t end_ms = INT64_MAX;
+
+			for (size_t i = 0; i < n; i++) {
+				end_ms = MIN(end_ms, taken[i].t0_ms +
+							     (int64_t)taken[i].n * taken[i].dt_ms);
+			}
+			if (n >= VITALS_QUEUE_LEN - 1 ||
+			    (now != 0 && now - end_ms > CONFIG_GATEWAY_VITALS_CATCHUP_AGE_SECS * 1000LL)) {
+				catching_up = true;
+			}
+			vj_device_end(&w);
+			strncpy(inflight[inflight_count].serial, dev->id.serial,
+				sizeof(inflight[0].serial) - 1);
+			for (size_t i = 0; i < n; i++) {
+				inflight[inflight_count].ranges[i].seq = taken[i].seq;
+				inflight[inflight_count].ranges[i].count = taken[i].n;
+			}
+			inflight[inflight_count].count = n;
+			inflight_count++;
 		}
 		xiao_unpin(dev);
 	}
@@ -203,12 +204,33 @@ static bool build_batch(void)
 	}
 	batch_len = vj_batch_end(&w);
 	if (batch_len == 0) {
-		/* Can't happen with vj_device_series_max(); never send a cut batch */
-		LOG_ERR("Batch overflowed, %d devices' values lost", w.devices);
+		/* Can't happen with the size checks above; never send a cut batch.
+		 * Nothing is acknowledged, so the XIAOs resend.
+		 */
+		LOG_ERR("Batch overflowed, %d devices' readings resent later", w.devices);
+		inflight_count = 0;
 		return false;
 	}
 	seq++;
 	return true;
+}
+
+/* The engine has the POST's readings (or will never take them): free them on the XIAOs. */
+static void acknowledge(void)
+{
+	struct xiao *dev;
+
+	for (int i = 0; i < inflight_count; i++) {
+		int pos = -1;
+
+		while ((dev = xiao_pin_next(&pos)) != NULL) {
+			if (strcmp(dev->id.serial, inflight[i].serial) == 0) {
+				fhr_client_ack(dev, inflight[i].ranges, inflight[i].count);
+			}
+			xiao_unpin(dev);
+		}
+	}
+	inflight_count = 0;
 }
 
 static int send_all(int fd, const char *data, size_t len)
@@ -317,10 +339,13 @@ static void vitals_fn(struct k_work *work)
 				: gw_serial[0] == 0                     ? "no gateway serial"
 									: "credentials missing");
 		}
-		/* Still empty the queues, so the backlog doesn't hold XIAO records */
+		/* Nothing is acknowledged, so the XIAOs keep their readings;
+		 * empty the queues so they don't hold XIAO records
+		 */
 		if (batch_len == 0) {
 			(void)build_batch();
 			batch_len = 0;
+			inflight_count = 0;
 		}
 		goto reschedule;
 	}
@@ -336,8 +361,16 @@ static void vitals_fn(struct k_work *work)
 
 		last_status = status;
 		if (status >= 200 && status < 300) {
-			LOG_INF("Engine accepted batch %u (%d)", seq, status);
+			LOG_INF("Engine accepted batch %u (%d)%s", seq, status,
+				catching_up ? ", catching up" : "");
 			batch_len = 0;
+			acknowledge();
+			if (catching_up) {
+				/* The XIAO sends its next window once acknowledged:
+				 * collect it in a moment instead of a whole period
+				 */
+				next = K_MSEC(CONFIG_GATEWAY_VITALS_CATCHUP_MS);
+			}
 			retry_secs = RETRY_MIN_SECS;
 			continue;
 		}
@@ -345,6 +378,7 @@ static void vitals_fn(struct k_work *work)
 			/* The engine will never take it (contract): drop it */
 			LOG_ERR("Engine rejected batch %u (%d), dropped", seq, status);
 			batch_len = 0;
+			acknowledge(); /* resending can't help */
 			continue;
 		}
 		/* 401/403 (certificate), 5xx, network or TLS: keep it, retry */
