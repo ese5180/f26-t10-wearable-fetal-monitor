@@ -1,0 +1,403 @@
+"""SQLite store: everything the engine keeps.
+
+Data flows through three tables:
+
+  samples   every value the gateway sent, keyed <xiao serial>/<type>/<t>, so a
+            value resent in any batch is stored once.
+  readings  what goes to the hospital: one per <serial>/<type>/<window start>,
+            the median of that window's samples, with its delivery state:
+              held     no patient is assigned to the device for that time
+              pending  waiting to be sent (or retried at next_try_ms)
+              sent     the hospital has it (remote_id)
+              failed   the hospital rejected it permanently (last_error)
+  batches   batch_ids already accepted, so a resent batch changes nothing.
+
+Device -> patient assignments live here too (never in firmware), and the
+hospital encounter each patient's readings are filed under.
+
+Each thread gets its own connection; writes use BEGIN IMMEDIATE so the
+API threads and the forwarder thread don't trip over each other.
+"""
+
+import sqlite3
+import statistics
+import threading
+from collections import defaultdict
+from collections.abc import Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass
+from pathlib import Path
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS batches (
+    batch_id       TEXT PRIMARY KEY,
+    gateway_serial TEXT NOT NULL,
+    received_ms    INTEGER NOT NULL,
+    observations   INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS devices (
+    serial         TEXT PRIMARY KEY,
+    fw             TEXT,
+    gateway_serial TEXT NOT NULL,
+    first_seen_ms  INTEGER NOT NULL,
+    last_seen_ms   INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS assignments (
+    id            INTEGER PRIMARY KEY,
+    device_serial TEXT NOT NULL,
+    patient_id    TEXT NOT NULL,
+    start_ms      INTEGER NOT NULL,
+    end_ms        INTEGER
+);
+CREATE TABLE IF NOT EXISTS samples (
+    key           TEXT PRIMARY KEY,
+    device_serial TEXT NOT NULL,
+    type          TEXT NOT NULL,
+    t_ms          INTEGER NOT NULL,
+    value         REAL NOT NULL,
+    forward       INTEGER NOT NULL,
+    reading_key   TEXT
+);
+CREATE INDEX IF NOT EXISTS samples_open ON samples (forward, reading_key);
+CREATE INDEX IF NOT EXISTS samples_latest ON samples (device_serial, type, t_ms);
+CREATE TABLE IF NOT EXISTS readings (
+    key           TEXT PRIMARY KEY,
+    device_serial TEXT NOT NULL,
+    type          TEXT NOT NULL,
+    t_ms          INTEGER NOT NULL,
+    value         REAL NOT NULL,
+    samples       INTEGER NOT NULL,
+    patient_id    TEXT,
+    state         TEXT NOT NULL,
+    attempts      INTEGER NOT NULL DEFAULT 0,
+    next_try_ms   INTEGER NOT NULL DEFAULT 0,
+    remote_id     TEXT,
+    last_error    TEXT,
+    sent_ms       INTEGER
+);
+CREATE INDEX IF NOT EXISTS readings_due ON readings (state, next_try_ms);
+CREATE TABLE IF NOT EXISTS encounters (
+    patient_id   TEXT NOT NULL,
+    day          TEXT NOT NULL,
+    encounter_id TEXT NOT NULL,
+    PRIMARY KEY (patient_id, day)
+);
+"""
+
+
+@dataclass(frozen=True)
+class Sample:
+    device_serial: str
+    type: str
+    t_ms: int
+    value: float
+    forward: bool
+
+    @property
+    def key(self) -> str:
+        return f"{self.device_serial}/{self.type}/{self.t_ms}"
+
+
+@dataclass(frozen=True)
+class Reading:
+    key: str
+    device_serial: str
+    type: str
+    t_ms: int
+    value: float
+    samples: int
+    patient_id: str | None
+    state: str
+    attempts: int
+
+
+@dataclass(frozen=True)
+class IngestResult:
+    new_batch: bool
+    accepted: int
+    duplicates: int
+
+
+class Store:
+    def __init__(self, path: Path | str):
+        self.path = str(path)
+        self._local = threading.local()
+        conn = self._conn()
+        conn.execute("PRAGMA journal_mode=WAL")
+        conn.executescript(SCHEMA)
+
+    def _conn(self) -> sqlite3.Connection:
+        conn = getattr(self._local, "conn", None)
+        if conn is None:
+            conn = sqlite3.connect(self.path, timeout=10, isolation_level=None)
+            conn.row_factory = sqlite3.Row
+            self._local.conn = conn
+        return conn
+
+    @contextmanager
+    def _tx(self) -> Iterator[sqlite3.Connection]:
+        conn = self._conn()
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            yield conn
+        except BaseException:
+            conn.execute("ROLLBACK")
+            raise
+        conn.execute("COMMIT")
+
+    # --- ingest ---------------------------------------------------------
+
+    def ingest(
+        self,
+        batch_id: str,
+        gateway_serial: str,
+        devices: list[tuple[str, str | None]],
+        samples: list[Sample],
+        observations: int,
+        now_ms: int,
+    ) -> IngestResult:
+        """Store one batch atomically. A batch_id seen before changes nothing."""
+        with self._tx() as c:
+            cur = c.execute(
+                "INSERT OR IGNORE INTO batches VALUES (?, ?, ?, ?)",
+                (batch_id, gateway_serial, now_ms, observations),
+            )
+            if cur.rowcount == 0:
+                return IngestResult(False, 0, len(samples))
+            for serial, fw in devices:
+                c.execute(
+                    """INSERT INTO devices VALUES (?, ?, ?, ?, ?)
+                       ON CONFLICT (serial) DO UPDATE SET
+                         fw = COALESCE(excluded.fw, devices.fw),
+                         gateway_serial = excluded.gateway_serial,
+                         last_seen_ms = excluded.last_seen_ms""",
+                    (serial, fw, gateway_serial, now_ms, now_ms),
+                )
+            before = c.total_changes
+            c.executemany(
+                "INSERT OR IGNORE INTO samples (key, device_serial, type, t_ms, value, forward)"
+                " VALUES (?, ?, ?, ?, ?, ?)",
+                [(s.key, s.device_serial, s.type, s.t_ms, s.value, int(s.forward)) for s in samples],
+            )
+            accepted = c.total_changes - before
+            return IngestResult(True, accepted, len(samples) - accepted)
+
+    # --- windows -> readings -------------------------------------------
+
+    def close_windows(self, now_ms: int, interval_ms: int, grace_ms: int) -> int:
+        """Turn samples whose window has ended (plus grace) into readings.
+
+        A sample arriving after its window's reading was made is attached to
+        that reading without changing it.
+        """
+        with self._tx() as c:
+            rows = c.execute(
+                "SELECT key, device_serial, type, t_ms, value FROM samples"
+                " WHERE forward = 1 AND reading_key IS NULL"
+            ).fetchall()
+            groups: dict[tuple[str, str, int], list[sqlite3.Row]] = defaultdict(list)
+            for r in rows:
+                start = r["t_ms"] - r["t_ms"] % interval_ms if interval_ms > 0 else r["t_ms"]
+                if start + interval_ms + grace_ms <= now_ms:
+                    groups[(r["device_serial"], r["type"], start)].append(r)
+            made = 0
+            for (serial, type_name, start), group in groups.items():
+                key = f"{serial}/{type_name}/{start}"
+                patient = self._patient_at(c, serial, start)
+                cur = c.execute(
+                    "INSERT OR IGNORE INTO readings"
+                    " (key, device_serial, type, t_ms, value, samples, patient_id, state)"
+                    " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                    (
+                        key,
+                        serial,
+                        type_name,
+                        start,
+                        statistics.median(r["value"] for r in group),
+                        len(group),
+                        patient,
+                        "pending" if patient else "held",
+                    ),
+                )
+                made += cur.rowcount
+                c.executemany(
+                    "UPDATE samples SET reading_key = ? WHERE key = ?",
+                    [(key, r["key"]) for r in group],
+                )
+            return made
+
+    def due_readings(self, now_ms: int, limit: int = 50) -> list[Reading]:
+        rows = self._conn().execute(
+            "SELECT key, device_serial, type, t_ms, value, samples, patient_id, state, attempts"
+            " FROM readings WHERE state = 'pending' AND next_try_ms <= ?"
+            " ORDER BY t_ms LIMIT ?",
+            (now_ms, limit),
+        ).fetchall()
+        return [Reading(**dict(r)) for r in rows]
+
+    def mark_sent(self, key: str, remote_id: str, now_ms: int) -> None:
+        with self._tx() as c:
+            c.execute(
+                "UPDATE readings SET state = 'sent', remote_id = ?, sent_ms = ?,"
+                " attempts = attempts + 1, last_error = NULL WHERE key = ?",
+                (remote_id, now_ms, key),
+            )
+
+    def mark_retry(self, key: str, error: str, next_try_ms: int) -> None:
+        with self._tx() as c:
+            c.execute(
+                "UPDATE readings SET attempts = attempts + 1, last_error = ?, next_try_ms = ?"
+                " WHERE key = ?",
+                (error, next_try_ms, key),
+            )
+
+    def mark_failed(self, key: str, error: str) -> None:
+        with self._tx() as c:
+            c.execute(
+                "UPDATE readings SET state = 'failed', attempts = attempts + 1, last_error = ?"
+                " WHERE key = ?",
+                (error, key),
+            )
+
+    def requeue_sent(self, type_name: str) -> int:
+        """Send already-delivered readings of one type again (e.g. after the
+        hospital side changed where it stores them). The hospital's own
+        duplicate check keeps a reading it still has from being stored twice."""
+        with self._tx() as c:
+            return c.execute(
+                "UPDATE readings SET state = 'pending', next_try_ms = 0, remote_id = NULL,"
+                " sent_ms = NULL WHERE state = 'sent' AND type = ?",
+                (type_name,),
+            ).rowcount
+
+    def retry_failed(self) -> int:
+        """Put permanently failed readings back in the queue (after fixing the cause)."""
+        with self._tx() as c:
+            return c.execute(
+                "UPDATE readings SET state = 'pending', next_try_ms = 0 WHERE state = 'failed'"
+            ).rowcount
+
+    # --- assignments ----------------------------------------------------
+
+    @staticmethod
+    def _patient_at(c: sqlite3.Connection, serial: str, t_ms: int) -> str | None:
+        row = c.execute(
+            "SELECT patient_id FROM assignments WHERE device_serial = ? AND start_ms <= ?"
+            " AND (end_ms IS NULL OR end_ms > ?) ORDER BY start_ms DESC LIMIT 1",
+            (serial, t_ms, t_ms),
+        ).fetchone()
+        return row["patient_id"] if row else None
+
+    def assign(self, serial: str, patient_id: str, now_ms: int, start_ms: int | None = None) -> tuple[int, int]:
+        """Assign a device to a patient. Returns (start_ms, readings released).
+
+        Without start_ms, the assignment starts now if the device is currently
+        assigned to someone else, otherwise where its last assignment ended (or
+        at the beginning), so readings held while it was unassigned go to this
+        patient.
+        """
+        with self._tx() as c:
+            current = c.execute(
+                "SELECT id, patient_id, start_ms FROM assignments"
+                " WHERE device_serial = ? AND end_ms IS NULL",
+                (serial,),
+            ).fetchone()
+            if start_ms is None:
+                if current is not None:
+                    start_ms = now_ms
+                else:
+                    last = c.execute(
+                        "SELECT MAX(end_ms) AS e FROM assignments WHERE device_serial = ?",
+                        (serial,),
+                    ).fetchone()
+                    start_ms = last["e"] or 0
+            if current is not None:
+                c.execute(
+                    "UPDATE assignments SET end_ms = ? WHERE id = ?",
+                    (max(start_ms, current["start_ms"]), current["id"]),
+                )
+            c.execute(
+                "INSERT INTO assignments (device_serial, patient_id, start_ms) VALUES (?, ?, ?)",
+                (serial, patient_id, start_ms),
+            )
+            released = c.execute(
+                "UPDATE readings SET patient_id = ?, state = 'pending', next_try_ms = 0"
+                " WHERE device_serial = ? AND state = 'held' AND t_ms >= ?",
+                (patient_id, serial, start_ms),
+            ).rowcount
+            return start_ms, released
+
+    def unassign(self, serial: str, now_ms: int) -> bool:
+        with self._tx() as c:
+            return (
+                c.execute(
+                    "UPDATE assignments SET end_ms = ? WHERE device_serial = ? AND end_ms IS NULL",
+                    (now_ms, serial),
+                ).rowcount
+                > 0
+            )
+
+    # --- encounters -----------------------------------------------------
+
+    def encounter_for(self, patient_id: str, day: str) -> str | None:
+        row = self._conn().execute(
+            "SELECT encounter_id FROM encounters WHERE patient_id = ? AND day = ?",
+            (patient_id, day),
+        ).fetchone()
+        return row["encounter_id"] if row else None
+
+    def save_encounter(self, patient_id: str, day: str, encounter_id: str) -> None:
+        with self._tx() as c:
+            c.execute(
+                "INSERT OR REPLACE INTO encounters VALUES (?, ?, ?)",
+                (patient_id, day, encounter_id),
+            )
+
+    # --- status ---------------------------------------------------------
+
+    def devices(self) -> list[dict]:
+        c = self._conn()
+        out = []
+        for d in c.execute("SELECT * FROM devices ORDER BY serial").fetchall():
+            serial = d["serial"]
+            assigned = c.execute(
+                "SELECT patient_id, start_ms FROM assignments"
+                " WHERE device_serial = ? AND end_ms IS NULL",
+                (serial,),
+            ).fetchone()
+            latest = {
+                r["type"]: {"t": r["t_ms"], "v": r["value"]}
+                for r in c.execute(
+                    "SELECT type, t_ms, value FROM samples s WHERE device_serial = ?"
+                    " AND t_ms = (SELECT MAX(t_ms) FROM samples"
+                    "             WHERE device_serial = s.device_serial AND type = s.type)",
+                    (serial,),
+                )
+            }
+            readings = {
+                r["state"]: r["n"]
+                for r in c.execute(
+                    "SELECT state, COUNT(*) AS n FROM readings WHERE device_serial = ? GROUP BY state",
+                    (serial,),
+                )
+            }
+            out.append(
+                {
+                    "serial": serial,
+                    "fw": d["fw"],
+                    "gateway": d["gateway_serial"],
+                    "last_seen": d["last_seen_ms"],
+                    "patient_id": assigned["patient_id"] if assigned else None,
+                    "latest": latest,
+                    "readings": readings,
+                }
+            )
+        return out
+
+    def last_errors(self, limit: int = 5) -> list[dict]:
+        rows = self._conn().execute(
+            "SELECT key, state, attempts, last_error FROM readings"
+            " WHERE last_error IS NOT NULL AND state != 'sent' ORDER BY t_ms DESC LIMIT ?",
+            (limit,),
+        ).fetchall()
+        return [dict(r) for r in rows]
