@@ -39,6 +39,7 @@ import os
 import re
 import time
 import uuid
+from datetime import datetime
 from pathlib import Path
 
 import httpx
@@ -49,15 +50,19 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from .. import fhir
 from ..config import Settings
 from ..registry import TYPES
-from ..store import Reading, Store
+from ..store import Reading, Store, Trace
 from ..tls import client_context
 from . import PermanentError
 
 log = logging.getLogger(__name__)
 
-# Only what the engine does: write Encounters and Observations, and read
+# Only what the engine does: write Encounters and Observations, read which
+# wearable is on which patient (DeviceAssociation, from our module), and read
 # Patients (only for "sonic-engine openemr patients"). Nothing else, no export.
-SCOPES = "api:fhir system/Patient.read system/Encounter.write system/Observation.write"
+SCOPES = (
+    "api:fhir system/Patient.read system/Encounter.write system/Observation.write"
+    " system/DeviceAssociation.read"
+)
 JWT_BEARER = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer"
 
 _UUID = r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
@@ -117,6 +122,10 @@ def public_jwk(key: rsa.RSAPrivateKey) -> dict:
 
 def _http(settings: Settings) -> httpx.Client:
     return httpx.Client(verify=client_context(str(settings.openemr_ca_cert)), timeout=20)
+
+
+def _ms(iso: str) -> int:
+    return int(datetime.fromisoformat(iso).timestamp() * 1000)
 
 
 def _created_id(r: httpx.Response, resource: str) -> str | None:
@@ -233,11 +242,22 @@ class OpenEMR:
         return encounter_id
 
     def send(self, reading: Reading) -> str:
+        """A summary reading (valueQuantity)."""
         assert reading.patient_id is not None
         if TYPES[reading.type].loinc is None:
             raise PermanentError(f"{reading.type} has no LOINC code to send")
         encounter_id = self._encounter(reading.patient_id, reading.t_ms)
-        obs = fhir.observation(reading, reading.patient_id, encounter_id)
+        return self._post(fhir.observation(reading, reading.patient_id, encounter_id))
+
+    def send_trace(self, trace: Trace) -> str:
+        """A live trace chunk (valueSampledData). Only our module stores these:
+        without it OpenEMR rejects them (400) and they are marked failed."""
+        if TYPES[trace.type].loinc is None:
+            raise PermanentError(f"{trace.type} has no LOINC code to send")
+        encounter_id = self._encounter(trace.patient_id, trace.t0_ms)
+        return self._post(fhir.trace_observation(trace, trace.patient_id, encounter_id))
+
+    def _post(self, obs: dict) -> str:
         r = self.request("POST", "Observation", json=obs)
         if r.status_code in (200, 201):
             return _created_id(r, "Observation") or "created"
@@ -249,6 +269,30 @@ class OpenEMR:
         if r.status_code in (400, 404, 409, 422):
             raise PermanentError(f"OpenEMR rejected the Observation ({r.status_code}): {detail}")
         raise HospitalError(f"OpenEMR error ({r.status_code}): {detail}")
+
+    # --- reads ------------------------------------------------------------
+
+    def assignments(self) -> list[tuple[str, str, int, int | None]]:
+        """Wearable-to-patient associations, made on the patient's Fetal Heart
+        Rate card (oe-module-sonic): (serial, patient_id, start_ms, end_ms)."""
+        r = self.request("GET", "DeviceAssociation")
+        if r.status_code != 200:
+            raise HospitalError(f"reading DeviceAssociation failed ({r.status_code}): {_outcome(r)}")
+        rows = []
+        for entry in r.json().get("entry", []):
+            res = entry.get("resource", {})
+            ident = res.get("device", {}).get("identifier", {})
+            ref = res.get("subject", {}).get("reference", "")
+            period = res.get("period", {})
+            if ident.get("system") != fhir.DEVICE_ID_SYSTEM or not ref.startswith("Patient/"):
+                continue
+            rows.append((
+                ident["value"],
+                ref.split("/", 1)[1],
+                _ms(period["start"]),
+                _ms(period["end"]) if period.get("end") else None,
+            ))
+        return rows
 
     # --- reads (CLI helpers) --------------------------------------------
 

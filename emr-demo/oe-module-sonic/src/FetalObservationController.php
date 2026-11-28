@@ -15,7 +15,14 @@
  * patient, encounter, code and time returns the stored reading (200) instead
  * of storing it twice.
  *
- * Responses: 201/200 {"resourceType": "Observation", "id": <uuid>};
+ * Two kinds, by value:
+ *   - valueQuantity: a summary reading (one a minute from the engine), stored
+ *     in the Observation form as described above;
+ *   - valueSampledData: a piece of the live trace (one value a second), each
+ *     value stored in this module's trace table (TraceTable), shown on the
+ *     "Fetal Heart Rate" chart page. Values already stored are kept.
+ *
+ * Responses: 201/200 {"resourceType": "Observation", "id": <id>};
  * 400 OperationOutcome when the Observation breaks a rule above.
  */
 
@@ -47,6 +54,7 @@ class FetalObservationController
     private const STATUSES = ['final', 'amended', 'corrected', 'preliminary'];
     private const OB_TYPE = 'vital-signs';
     private const MAX_BODY_BYTES = 65536;
+    private const MAX_TRACE_POINTS = 600;
 
     public function post(HttpRestRequest $request, OEGlobalsBag $globalsBag, callable $core): mixed
     {
@@ -65,7 +73,8 @@ class FetalObservationController
         // Same access control as OpenEMR's Observation write
         RestConfig::request_authorization_check($request, 'encounters', 'notes');
 
-        $parsed = self::parse($json, $code);
+        $isTrace = isset($json['valueSampledData']);
+        $parsed = $isTrace ? self::parseTrace($json, $code) : self::parse($json, $code);
         if (is_string($parsed)) {
             return self::outcome(400, 'invalid', $parsed);
         }
@@ -85,6 +94,17 @@ class FetalObservationController
         );
         if (empty($encounter)) {
             return self::outcome(400, 'not-found', 'Observation.encounter: no such Encounter for this patient');
+        }
+
+        if ($isTrace) {
+            // Table DDL commits implicitly, so before any transaction
+            TraceTable::ensure();
+            TraceTable::insert((int) $pid, (int) $encounter, 'LOINC:' . $code, $parsed['points']);
+            return new JsonResponse(
+                ['resourceType' => 'Observation', 'id' => 'trace-' . $pid . '-' . $parsed['points'][0][0]],
+                201,
+                ['Content-Type' => 'application/fhir+json']
+            );
         }
 
         $session = $request->getSession();
@@ -176,7 +196,114 @@ class FetalObservationController
     public static function parse(array $json, string $code): array|string
     {
         $spec = self::CODES[$code];
+        $common = self::parseCommon($json);
+        if (is_string($common)) {
+            return $common;
+        }
+        $date = $common['date'];
 
+        $quantity = $json['valueQuantity'] ?? null;
+        $value = is_array($quantity) ? ($quantity['value'] ?? null) : null;
+        if (!is_int($value) && !is_float($value)) {
+            return 'Observation.valueQuantity.value must be a number';
+        }
+        $unit = self::unit($quantity);
+        if ($unit !== $spec['unit']) {
+            return 'Observation.valueQuantity must be in "' . $spec['unit'] . '", not "' . $unit . '"';
+        }
+        if ($value < $spec['min'] || $value > $spec['max']) {
+            return 'Observation.valueQuantity.value ' . $value . ' is outside ' . $spec['min'] . '-' . $spec['max'];
+        }
+
+        return [
+            'patient_uuid' => $common['patient_uuid'],
+            'encounter_uuid' => $common['encounter_uuid'],
+            'date' => $date,
+            'status' => $common['status'],
+            // Label and unit come from this module, not from the client
+            'description' => $spec['description'],
+            'unit' => $spec['unit'],
+            'value' => rtrim(rtrim(number_format((float) $value, 2, '.', ''), '0'), '.'),
+        ];
+    }
+
+    /**
+     * A live trace piece: FHIR SampledData, value i = origin + factor * data[i]
+     * at effectiveDateTime + i * period ms. "E", "L", "U" (no value) are skipped,
+     * as are values outside the code's range.
+     *
+     * @return array<string, mixed>|string
+     */
+    public static function parseTrace(array $json, string $code): array|string
+    {
+        $spec = self::CODES[$code];
+        $common = self::parseCommon($json);
+        if (is_string($common)) {
+            return $common;
+        }
+        try {
+            $start = FhirDateTimeParser::toDateTimeImmutable($json['effectiveDateTime'] ?? null, 'Observation.effectiveDateTime');
+        } catch (\InvalidArgumentException $e) {
+            return $e->getMessage();
+        }
+        if ($start === null) {
+            return 'Observation.effectiveDateTime is required';
+        }
+        $startMs = $start->getTimestamp() * 1000 + (int) $start->format('v');
+
+        $sd = $json['valueSampledData'];
+        if (!is_array($sd)) {
+            return 'Observation.valueSampledData must be an object';
+        }
+        $origin = $sd['origin'] ?? null;
+        $originValue = is_array($origin) ? ($origin['value'] ?? null) : null;
+        if (!is_int($originValue) && !is_float($originValue)) {
+            return 'Observation.valueSampledData.origin.value must be a number';
+        }
+        if (self::unit($origin) !== $spec['unit']) {
+            return 'Observation.valueSampledData.origin must be in "' . $spec['unit'] . '"';
+        }
+        $factor = $sd['factor'] ?? 1;
+        $period = $sd['period'] ?? null;
+        if ((!is_int($factor) && !is_float($factor)) || (!is_int($period) && !is_float($period))
+            || $period < 100 || $period > 60000 || ($sd['dimensions'] ?? null) !== 1) {
+            return 'Observation.valueSampledData needs period 100-60000 ms, dimensions 1 and a numeric factor';
+        }
+        $tokens = preg_split('/\s+/', trim((string) ($sd['data'] ?? '')), -1, PREG_SPLIT_NO_EMPTY);
+        if ($tokens === false || $tokens === [] || count($tokens) > self::MAX_TRACE_POINTS) {
+            return 'Observation.valueSampledData.data must have 1-' . self::MAX_TRACE_POINTS . ' values';
+        }
+
+        $points = [];
+        foreach ($tokens as $i => $token) {
+            if (!is_numeric($token)) {
+                continue; // E, L, U: no value for this slot
+            }
+            $value = $originValue + $factor * (float) $token;
+            if ($value < $spec['min'] || $value > $spec['max']) {
+                continue;
+            }
+            $points[] = [$startMs + (int) round($i * $period), round($value, 1)];
+        }
+        if ($points === []) {
+            return 'Observation.valueSampledData has no values in range';
+        }
+
+        return [
+            'patient_uuid' => $common['patient_uuid'],
+            'encounter_uuid' => $common['encounter_uuid'],
+            'points' => $points,
+        ];
+    }
+
+    /**
+     * Category, status, subject, encounter, effectiveDateTime: the same for
+     * both kinds.
+     *
+     * @return array<string, string>|string
+     */
+    private static function parseCommon(array $json): array|string
+    {
         $categories = [];
         foreach (($json['category'] ?? []) as $concept) {
             foreach (($concept['coding'] ?? []) as $coding) {
@@ -212,30 +339,19 @@ class FetalObservationController
             return 'Observation.effectiveDateTime is required';
         }
 
-        $quantity = $json['valueQuantity'] ?? null;
-        $value = is_array($quantity) ? ($quantity['value'] ?? null) : null;
-        if (!is_int($value) && !is_float($value)) {
-            return 'Observation.valueQuantity.value must be a number';
-        }
-        $unit = (string) ($quantity['code'] ?? $quantity['unit'] ?? '');
-        $unit = self::UNIT_ALIASES[strtolower($unit)] ?? $unit;
-        if ($unit !== $spec['unit']) {
-            return 'Observation.valueQuantity must be in "' . $spec['unit'] . '", not "' . $unit . '"';
-        }
-        if ($value < $spec['min'] || $value > $spec['max']) {
-            return 'Observation.valueQuantity.value ' . $value . ' is outside ' . $spec['min'] . '-' . $spec['max'];
-        }
-
         return [
             'patient_uuid' => $patient,
             'encounter_uuid' => $encounter,
             'date' => $date,
             'status' => $status,
-            // Label and unit come from this module, not from the client
-            'description' => $spec['description'],
-            'unit' => $spec['unit'],
-            'value' => rtrim(rtrim(number_format((float) $value, 2, '.', ''), '0'), '.'),
         ];
+    }
+
+    /** UCUM unit of a Quantity, with common spellings of /min normalised. */
+    private static function unit(mixed $quantity): string
+    {
+        $unit = is_array($quantity) ? (string) ($quantity['code'] ?? $quantity['unit'] ?? '') : '';
+        return self::UNIT_ALIASES[strtolower($unit)] ?? $unit;
     }
 
     private static function referenceUuid(mixed $reference, string $type): ?string

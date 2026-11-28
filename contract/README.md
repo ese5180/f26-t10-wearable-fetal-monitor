@@ -147,10 +147,18 @@ FHIR R4. How the demo hospital (OpenEMR) is written to is in
 [`integration_engine/README.md`](../integration_engine/README.md); this is the
 mapping itself.
 
-**One reading per window, not every value.** For each XIAO and patient type,
-the engine sends one `Observation` per window (default 60 s): the median of
-the window's values, at the window's start. EHRs store each reading as a
-chart row, and one every 5 s would bury the clinician.
+**Two kinds of Observation.** For each XIAO and patient type the engine sends:
+
+- **the live trace:** each series as it arrives, unaveraged, as
+  `valueSampledData` (`origin` 0 in the type's unit, `period` = `dt_ms`,
+  `dimensions` 1, `data` the values separated by spaces with `E` for a slot
+  without one), `effectiveDateTime` = the first value's time;
+- **the summary:** one `Observation` per window (default 60 s) with
+  `valueQuantity`, the median of the window's values, at the window's start.
+  EHRs store each reading as a chart row, and one every second would bury the
+  clinician.
+
+The rest of this section describes both.
 
 Each `Observation` has:
 - `identifier`: `urn:sonic-squad:observation` | `<xiao serial>/<type>/<window start>`,
@@ -160,8 +168,10 @@ Each `Observation` has:
   assigns a XIAO serial to an existing patient's FHIR id in the engine,
 - `encounter`, when the EHR needs one (OpenEMR does: one monitoring encounter
   per patient per day),
-- `effectiveDateTime`: the window's start,
-- `valueQuantity` with the registry's UCUM unit,
+- `effectiveDateTime`: the window's start (summary) or the first value's time
+  (trace),
+- `valueQuantity` (summary) or `valueSampledData` (trace) with the
+  registry's UCUM unit,
 - `device`: the XIAO's serial as an identifier (`urn:sonic-squad:device-serial`).
   No `Device` resource is created.
 

@@ -1,14 +1,14 @@
 """gateway-sim: pretend to be the gateway and its XIAOs.
 
 Sends contract batches (contract/README.md) to the engine the way the
-gateway will: every --period seconds, one batch with each XIAO's fetal heart
-rate series (one value per --dt seconds) and an ambient temperature, with
+gateway does: every --period seconds (10), one batch with each XIAO's fetal
+heart rate series (one value per --dt seconds, 1) and an ambient temperature, with
 retries and backoff, keeping batch_ids unchanged when resending. Like the
 gateway, it connects over HTTPS, checks the engine's certificate against the
 server CA, and presents its own client certificate (pki/make-certs.sh
 gateway <serial>); --gateway-serial must match that certificate's CN.
 
-  uv run gateway-sim                      2 XIAOs, live, every 60 s
+  uv run gateway-sim                      2 XIAOs, live, every 10 s
   uv run gateway-sim --backfill 30 --count 30 --period 60
                                           30 minutes of history, sent at once
   uv run gateway-sim --duplicate --count 1    send each batch twice
@@ -63,7 +63,9 @@ class Sim:
         self.boot = args.boot if args.boot is not None else rng.randrange(1, 10_000)
         self.seq = 0
         self.xiaos = [
-            SimXiao(f"SIMXIAO{n:04d}", rng.uniform(130, 150), random.Random(rng.random()))
+            # 16 hex characters like a real XIAO's serial, so they can be
+            # linked on OpenEMR's Fetal Heart Rate card: 5100000000000001, ...
+            SimXiao(f"51{n:014X}", rng.uniform(130, 150), random.Random(rng.random()))
             for n in range(1, args.devices + 1)
         ]
         cert = args.cert or PKI / "gateways" / f"{self.gateway}.crt"
@@ -166,8 +168,8 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--cert", type=Path, help="client certificate (default pki/out/gateways/<serial>.crt)")
     p.add_argument("--key", type=Path, help="client key (default next to the certificate)")
     p.add_argument("--devices", type=int, default=2, help="number of XIAOs")
-    p.add_argument("--period", type=float, default=60, help="seconds per batch")
-    p.add_argument("--dt", type=float, default=5, help="seconds between heart rate values")
+    p.add_argument("--period", type=float, default=10, help="seconds per batch")
+    p.add_argument("--dt", type=float, default=1, help="seconds between heart rate values")
     p.add_argument("--count", type=int, help="stop after this many batches")
     p.add_argument("--backfill", type=float, default=0, help="start this many minutes in the past")
     p.add_argument("--gateway-serial", default="SIMGW0001")

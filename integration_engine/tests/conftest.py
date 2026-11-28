@@ -19,14 +19,22 @@ class FakeHospital:
     name = "fake"
 
     def __init__(self):
-        self.sent = []
-        self.fail: Exception | None = None
+        self.sent = []  # summary readings
+        self.traces = []
+        self.fail: Exception | None = None  # summaries
+        self.fail_trace: Exception | None = None
 
     def send(self, reading):
         if self.fail:
             raise self.fail
         self.sent.append(reading)
         return f"obs-{len(self.sent)}"
+
+    def send_trace(self, trace):
+        if self.fail_trace:
+            raise self.fail_trace
+        self.traces.append(trace)
+        return f"trace-{len(self.traces)}"
 
 
 def as_gateway(app, cn):

@@ -61,7 +61,8 @@ def cmd_devices(args, s: Settings) -> None:
         print(f"  patient: {d['patient_id'] or '(none; readings are held)'}")
         for type_name, v in sorted(d["latest"].items()):
             print(f"  latest {type_name}: {v['v']:g} at {_fmt_ms(v['t'])}")
-        print("  readings: " + (", ".join(f"{n} {st}" for st, n in sorted(d["readings"].items())) or "none yet"))
+        print("  summaries: " + (", ".join(f"{n} {st}" for st, n in sorted(d["readings"].items())) or "none yet"))
+        print("  live trace chunks: " + (", ".join(f"{n} {st}" for st, n in sorted(d["traces"].items())) or "none yet"))
     errors = store.last_errors()
     if errors:
         print("\nRecent delivery errors:")
@@ -69,7 +70,16 @@ def cmd_devices(args, s: Settings) -> None:
             print(f"  {e['key']} ({e['state']}, {e['attempts']} attempts): {e['last_error']}")
 
 
+def _assignments_from_hospital(s: Settings) -> None:
+    if s.hospital == "openemr" and s.assignment_sync_s > 0:
+        raise SystemExit(
+            "error: wearables are linked in OpenEMR (the patient's Fetal Heart Rate card);"
+            " the engine syncs them from there"
+        )
+
+
 def cmd_assign(args, s: Settings) -> None:
+    _assignments_from_hospital(s)
     store = Store(s.db_path)
     since = int(datetime.fromisoformat(args.since).astimezone().timestamp() * 1000) if args.since else None
     start, released = store.assign(args.serial, args.patient_id, now_ms(), since)
@@ -80,6 +90,7 @@ def cmd_assign(args, s: Settings) -> None:
 
 
 def cmd_unassign(args, s: Settings) -> None:
+    _assignments_from_hospital(s)
     ok = Store(s.db_path).unassign(args.serial, now_ms())
     print(f"{args.serial} unassigned" if ok else f"{args.serial} had no patient")
 

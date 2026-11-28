@@ -1,14 +1,15 @@
 /*
  * Fetal heart rate to the integration engine.
  *
- *   BT RX thread                           uplink thread, every 60 s
+ *   BT RX thread                           uplink thread, every 10 s
  *   hrs_client notification                vitals batch round
  *     vitals_record_fhr(dev, bpm) ─ slots ─▶ build one contract batch for all
  *                                             XIAOs, POST it to the engine
  *                                             (HTTPS, mutual TLS)
  *
- * Each XIAO's record holds a queue of 5 s slots (CONFIG_GATEWAY_VITALS_DT_SECS)
- * with the latest value in each; an empty slot is sent as null. Times are
+ * Each XIAO's record holds a queue of 1 s slots (CONFIG_GATEWAY_VITALS_DT_MS)
+ * with the latest value in each; an empty slot is sent as null. The engine
+ * makes both the live trace and the per-minute summaries from these. Times are
  * the gateway's clock (SNTP) when the notification arrived; nothing is
  * recorded before the clock is set. Only slots that have ended are sent.
  *

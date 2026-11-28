@@ -31,10 +31,18 @@ class Settings(BaseSettings):
     hospital: str = "log"
     # One reading per window of this many seconds is sent; 0 sends every sample
     reading_interval_s: int = 60
-    # How long after a window ends to wait for late samples before sending it.
-    # Must cover the gateway's upload period (about 60 s).
-    window_grace_s: int = 90
-    forward_period_s: float = 5.0
+    # How long after a window ends to wait for late samples before sending its
+    # summary. Must cover the gateway's batch period (10 s) and a retry or two.
+    window_grace_s: int = 30
+    forward_period_s: float = 2.0
+    # Live trace: series values forwarded as they arrive, unaveraged (FHIR
+    # SampledData), in chunks of up to this many values
+    trace: bool = True
+    trace_max_points: int = 60
+    # How often wearable-to-patient associations are synced from the hospital
+    # (OpenEMR: the patient's Fetal Heart Rate card). 0: use the CLI's
+    # "assign" instead.
+    assignment_sync_s: float = 15.0
 
     # OpenEMR, as a SMART Backend Services client (client_credentials grant,
     # private_key_jwt). The engine signs token requests with openemr_key;

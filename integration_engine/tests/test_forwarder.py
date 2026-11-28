@@ -117,6 +117,8 @@ def test_temporary_error_pauses_all_sending(client, app, hospital, settings, bat
             calls.append(reading.key)
             raise ConnectionError("down")
 
+        send_trace = send
+
     fw.hospital = Flaky()
     fw.tick()
     for _ in range(5):  # 25 s of 5 s ticks

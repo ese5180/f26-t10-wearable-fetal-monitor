@@ -10,7 +10,7 @@ Connects up to 4 XIAO wearables over Bluetooth and relays them to nRF Cloud
   streams it to the XIAO over MCUmgr SMP. No phone needed.
 - **Gateway updates:** its own FOTA from nRF Cloud, as before.
 - **Fetal heart rate:** each XIAO's Heart Rate Service readings go to the
-  integration engine (`../integration_engine/`) every minute, over HTTPS
+  integration engine (`../integration_engine/`) every 10 seconds, over HTTPS
   with mutual TLS.
 - **Time:** SNTP for the gateway, served to the XIAOs over the Bluetooth
   Current Time Service so their Memfault events have real timestamps.
@@ -76,21 +76,24 @@ XIAO ──MDS notify──▶ BT RX: relay_push() ──per-XIAO FIFO──▶ 
 ## Fetal heart rate to the integration engine
 
 ```
-XIAO ──HRS notify──▶ BT RX: vitals_record_fhr() ──5 s slots per XIAO──▶ uplink, every 60 s:
+XIAO ──HRS notify──▶ BT RX: vitals_record_fhr() ──1 s slots per XIAO──▶ uplink, every 10 s:
                                                                        one batch (contract JSON),
                                                                        POST https://<engine>:8443/v1/ingest
 ```
 
-- The XIAO's standard Heart Rate Service carries the **fetal** heart rate.
-  The latest reading in each 5 s slot is kept; a slot without one is sent as
-  `null`. Times are the gateway's SNTP clock on arrival, and nothing is kept
+- The XIAO's standard Heart Rate Service carries the **fetal** heart rate,
+  once a second. Every reading is sent (1 s slots,
+  `CONFIG_GATEWAY_VITALS_DT_MS`); a slot without one is sent as `null`. The
+  engine forwards each batch to OpenEMR as a live trace and also makes the
+  per-minute summaries: the gateway does no averaging. Times are the gateway's SNTP clock on arrival, and nothing is kept
   before the clock is set.
 - The batch format is `../contract/README.md`; `tests/vitals_json/run.py`
   checks the gateway's JSON against the contract schema on the host.
 - A batch is kept unchanged (same `batch_id`, `<serial>-<boot>-<seq>`) until
   the engine accepts it. 400/413/422 drop it (the engine will never take it);
-  anything else is retried after 30 s, doubling to 10 min. Each XIAO keeps 10
-  minutes of values meanwhile; older ones are dropped first.
+  anything else is retried after 30 s, doubling to 10 min. Each XIAO keeps 3
+  minutes of values meanwhile (`CONFIG_GATEWAY_VITALS_SLOTS`); older ones are
+  dropped first. Batches go every 10 s (`CONFIG_GATEWAY_VITALS_PERIOD_SECS`).
 - **Mutual TLS.** The gateway checks that the engine's certificate chains to
   our server CA and names `CONFIG_GATEWAY_ENGINE_HOST`, and presents its own
   certificate, whose CN must be the gateway's serial (its Wi-Fi MAC, as in

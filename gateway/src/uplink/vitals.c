@@ -21,7 +21,7 @@
 
 LOG_MODULE_REGISTER(vitals, LOG_LEVEL_INF);
 
-#define DT_MS            (CONFIG_GATEWAY_VITALS_DT_SECS * 1000)
+#define DT_MS            CONFIG_GATEWAY_VITALS_DT_MS
 #define VALID_AFTER_MS   1672531200000LL /* 2023-01-01: clock was set */
 #define RETRY_MIN_SECS   30
 #define RETRY_MAX_SECS   600

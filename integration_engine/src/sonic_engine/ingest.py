@@ -73,7 +73,8 @@ class Ingestor:
                         dropped += 1
                         continue
                     samples.append(
-                        Sample(dev["serial"], obs["type"], t_ms, float(v), forwarded(obs["type"]))
+                        Sample(dev["serial"], obs["type"], t_ms, float(v),
+                               forwarded(obs["type"]), obs.get("dt_ms"))
                     )
 
         result = self._store.ingest(

@@ -33,6 +33,7 @@ class FakeOpenEMR:
         self.encounters: list[dict] = []
         self.vitals: dict[tuple, str] = {}  # (code, encounter, time) -> id
         self.observation_form: dict[tuple, str] = {}  # module: (code, encounter, time) -> id
+        self.trace_points: dict[tuple, float] = {}  # module: (code, patient, time) -> value
         self.expire_next = False
 
     def _token(self, req: httpx.Request) -> httpx.Response:
@@ -73,6 +74,19 @@ class FakeOpenEMR:
             return httpx.Response(201, json={"client_id": cid, **reg})
         if path.endswith("/oauth2/default/token"):
             return self._token(req)
+        if path.endswith("/fhir/DeviceAssociation") and req.method == "GET":
+            if req.headers.get("authorization") != f"Bearer tok{self.tokens}":
+                return httpx.Response(401)
+            return httpx.Response(200, json={"resourceType": "Bundle", "type": "searchset", "entry": [
+                {"resource": {"resourceType": "DeviceAssociation",
+                              "device": {"identifier": {"system": "urn:sonic-squad:device-serial", "value": "7BA7BD6C04540382"}},
+                              "subject": {"reference": f"Patient/{PATIENT}"},
+                              "period": {"start": "2026-11-28T05:00:00.000Z", "end": "2026-11-28T06:00:00.000Z"}}},
+                {"resource": {"resourceType": "DeviceAssociation",
+                              "device": {"identifier": {"system": "urn:sonic-squad:device-serial", "value": "7BA7BD6C04540382"}},
+                              "subject": {"reference": f"Patient/{PATIENT}"},
+                              "period": {"start": "2026-11-28T07:00:00.000Z"}}},
+            ]})
         if req.headers.get("authorization") != f"Bearer tok{self.tokens}" or self.expire_next:
             self.expire_next = False
             return httpx.Response(401)
@@ -87,6 +101,16 @@ class FakeOpenEMR:
             )
         if path.endswith("/fhir/Observation"):
             codes = [c["code"] for c in body["code"]["coding"] if c["system"] == "http://loinc.org"]
+            if self.module and "55283-6" in codes and "valueSampledData" in body:
+                # oe-module-sonic: live trace points, duplicates ignored
+                sd = body["valueSampledData"]
+                for i, tok in enumerate(sd["data"].split()):
+                    if tok != "E":
+                        key = ("55283-6", body["subject"]["reference"], body["effectiveDateTime"], i * sd["period"])
+                        self.trace_points.setdefault(key, float(tok))
+                return httpx.Response(201, json={"resourceType": "Observation", "id": "trace"})
+            if "valueSampledData" in body:
+                return self._outcome("Observation.value[x] SampledData is not supported")
             if self.module and "55283-6" in codes:
                 # oe-module-sonic: Observation form, labelled; repeat -> 200 same id
                 key = ("55283-6", body["encounter"]["reference"], body["effectiveDateTime"])
@@ -258,3 +282,35 @@ def test_encounter_without_usable_id_is_not_recreated_blindly(emr, fake, monkeyp
     emr.http = httpx.Client(transport=httpx.MockTransport(no_id))
     with pytest.raises(Exception, match="returned no id"):
         emr.send(reading())
+
+
+def trace(values=(140, None, 142)):
+    from sonic_engine.store import Trace
+
+    return Trace("DEV/fetal_heart_rate/trace/1", "DEV", "fetal_heart_rate", 1795705800000, 1000,
+                 tuple(values), PATIENT, 0)
+
+
+def test_trace_stored_by_module(emr, fake):
+    emr.send_trace(trace())
+    assert sorted(fake.trace_points.values()) == [140.0, 142.0]
+    assert fake.observation_form == {}  # trace points aren't summary rows
+
+
+def test_trace_without_module_rejected(emr, fake):
+    fake.module = False
+    with pytest.raises(PermanentError):
+        emr.send_trace(trace())
+
+
+def test_assignments_read_from_openemr(emr):
+    rows = emr.assignments()
+    assert rows == [
+        ("7BA7BD6C04540382", PATIENT, 1795842000000, 1795845600000),
+        ("7BA7BD6C04540382", PATIENT, 1795849200000, None),
+    ]
+
+
+def test_registration_asks_for_device_association(emr, fake):
+    (reg,) = fake.clients.values()
+    assert "system/DeviceAssociation.read" in reg["scope"]

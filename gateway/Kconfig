@@ -134,24 +134,31 @@ config GATEWAY_ENGINE_CRED_MAX
 	  bytes of PEM, its key about 250. Three RAM buffers this size hold
 	  the loaded credentials (the TLS stack reads them from there).
 
-config GATEWAY_VITALS_DT_SECS
-	int "Seconds per fetal heart rate value"
-	default 5
+config GATEWAY_VITALS_DT_MS
+	int "Milliseconds per fetal heart rate value"
+	default 1000
+	range 100 60000
 	help
-	  Heart Rate Service notifications are downsampled to one value per
-	  slot of this length (the latest in the slot); a slot with none is
-	  sent as null.
+	  The resolution of the trace the engine and OpenEMR get. Heart Rate
+	  Service notifications are put in slots of this length (the latest
+	  in a slot wins); a slot with none is sent as null. The XIAO notifies
+	  once a second, so 1000 sends every reading. The engine follows
+	  whatever is sent (the batch carries the interval).
 
 config GATEWAY_VITALS_SLOTS
 	int "Slots kept per XIAO"
-	default 120
+	default 180
 	help
-	  One byte each. With 5 s slots, 120 keep 10 minutes per XIAO while
-	  the engine is unreachable; older values are dropped first.
+	  One byte each, per XIAO record (CONFIG_GATEWAY_MAX_XIAOS + 2). With
+	  1 s slots, 180 keep 3 minutes per XIAO while the engine is
+	  unreachable; older values are dropped first.
 
 config GATEWAY_VITALS_PERIOD_SECS
 	int "Seconds between batches to the engine"
-	default 60
+	default 10
+	help
+	  How live the trace in OpenEMR is: each batch is forwarded as soon
+	  as it arrives. Each batch is one HTTPS request (a TLS handshake).
 
 config GATEWAY_VITALS_BATCH_SIZE
 	int "Batch buffer (bytes)"

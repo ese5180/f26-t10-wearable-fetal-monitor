@@ -9,8 +9,9 @@ gateway ══mutual TLS══▶ engine ════════ TLS (verified)
   client cert from      2. validate (contract/ JSON Schema)          (client_credentials + signed JWT)
   the gateway CA        3. store samples (SQLite, deduped)         POST /fhir/Encounter (once per patient per day)
                         4. device → patient (assign)               POST /fhir/Observation (one per reading)
-                        5. one reading per minute (median)
-                        6. forwarder: send, retry, backoff
+                        5. live trace: every value, as it arrives
+                        6. summary: one reading per minute (median)
+                        7. forwarder: send, retry, backoff
 ```
 
 The gateway → engine format is in [`../contract/README.md`](../contract/README.md).
@@ -45,8 +46,10 @@ never leaves its owner.
   signs a fresh JWT (RS384, 5 min expiry, unique `jti`, audience = OpenEMR's
   token URL). Tokens last 60 s.
 - Scopes are only what the engine does: `system/Encounter.write`,
-  `system/Observation.write`, and `system/Patient.read` (used only by
-  `sonic-engine openemr patients`). No read of other records, no bulk export.
+  `system/Observation.write`, `system/DeviceAssociation.read` (which
+  wearable is on which patient, from our module), and `system/Patient.read`
+  (used only by `sonic-engine openemr patients`). No read of other records,
+  no bulk export.
   OpenEMR runs these requests as its built-in `oe-system` user.
 
 **Keys and certificates** come from `../pki/make-certs.sh` (ECDSA P-256),
@@ -61,17 +64,27 @@ trusted to report its own XIAOs truthfully.
 
 ## How the hospital side works
 
-**Patients are the engine's job, not the firmware's.** Batches name XIAOs by
-serial. An operator tells the engine which patient wears which XIAO
-(`sonic-engine assign`), using the patient's FHIR id from OpenEMR. Data from a
-XIAO with no patient is *held*, and sent once it's assigned.
+**Patients are OpenEMR's job, not the firmware's.** Batches name XIAOs by
+serial. A nurse links a wearable to the patient on the patient's **Fetal Heart
+Rate** card in OpenEMR (typing the serial from its label); OpenEMR stores the
+association with its start and end. The engine syncs them every 15 s
+(`SONIC_ASSIGNMENT_SYNC_S`) from `GET /fhir/DeviceAssociation` (our OpenEMR
+module) and matches each value to whoever wore the wearable at that time.
+Data from a wearable with no patient is *held*, and sent once it's linked. If
+OpenEMR can't be reached, the last synced copy stays in use.
+(`sonic-engine assign` is for running without OpenEMR, `SONIC_HOSPITAL=log`.)
 
-**Readings, not samples.** The gateway sends a fetal heart rate every 5 s.
-OpenEMR stores each vital sign reading as its own row in the patient's chart,
-so the engine sends one reading per patient per minute
-(`SONIC_READING_INTERVAL_S`): the median of that minute's samples, timed at the
-start of the minute. A minute is sent 90 s after it ends
-(`SONIC_WINDOW_GRACE_S`), so values in the gateway's next upload still count.
+**Two outputs from the same data.** The gateway sends every fetal heart rate
+value (one a second) in a batch every 10 s. The engine sends OpenEMR:
+
+| | What | When | Where in OpenEMR |
+|---|---|---|---|
+| **Live trace** | every value, unaveraged: FHIR Observation with `valueSampledData` (up to `SONIC_TRACE_MAX_POINTS` values each) | as each batch arrives, ~10-15 s behind real time | the module's trace table, shown on the patient dashboard's **Fetal Heart Rate** card and its full-trace page |
+| **Summary** | one reading per minute (`SONIC_READING_INTERVAL_S`): the median, timed at the start of the minute | 30 s after the minute ends (`SONIC_WINDOW_GRACE_S`), so late values still count | the encounter's Observation form, one row per minute |
+
+The trace path has no grace period; `SONIC_TRACE=false` turns it off. The
+resolution is whatever the gateway sends (`CONFIG_GATEWAY_VITALS_DT_MS`): the
+engine follows the batch's `dt_ms`.
 
 **Where fetal heart rate lands.** OpenEMR's own FHIR API can only write
 Observations into its vitals form, which has no fetal heart rate field. Our
@@ -124,7 +137,7 @@ uv run pytest                         # tests (no OpenEMR needed)
 ```bash
 uv run sonic-engine serve                          # terminal 1 (SONIC_HOSPITAL=log), https://localhost:8443
 uv run gateway-sim --backfill 10 --count 10        # terminal 2: 10 minutes of data at once
-uv run sonic-engine assign SIMXIAO0001 demo-patient
+uv run sonic-engine assign 5100000000000001 demo-patient
 uv run sonic-engine devices
 ```
 
@@ -150,25 +163,26 @@ uv run sonic-engine devices
    ```
    Then **Admin → System → API Clients** → "Sonic Squad integration engine":
    check that its scopes are exactly `api:fhir system/Patient.read
-   system/Encounter.write system/Observation.write`, then **Enable Client**.
+   system/Encounter.write system/Observation.write
+   system/DeviceAssociation.read`, then **Enable Client**.
    With system scopes on, enabling a client is what grants it access to every
    patient, so only enable clients you registered yourself, after checking
    their scopes. The client registered earlier for the password grant can be
    deleted there.
-4. In `.env`, set `SONIC_HOSPITAL=openemr`. Find the patient's FHIR id:
-   ```bash
-   uv run sonic-engine openemr patients
-   ```
+4. In `.env`, set `SONIC_HOSPITAL=openemr`.
 5. Run it:
    ```bash
-   uv run sonic-engine serve                               # terminal 1
-   uv run gateway-sim --backfill 10                        # terminal 2: 10 min of history, then live
-   uv run sonic-engine assign SIMXIAO0001 <patient id>     # terminal 3
+   uv run sonic-engine serve --host 0.0.0.0                # terminal 1
    uv run sonic-engine devices                             # delivery state, errors
    ```
-6. In OpenEMR, open the patient: the encounter "Continuous fetal monitoring"
-   has an **Observation Form** with a row per minute: `LOINC:55283-6 · Fetal
-   Heart rate · <value> · /min`.
+   In OpenEMR, open the patient and link the wearable's serial on the **Fetal
+   Heart Rate** card. With the simulator (`uv run gateway-sim`), its XIAOs are
+   `5100000000000001`, `5100000000000002`, ...
+6. In OpenEMR, open the patient: the dashboard's **Fetal Heart Rate** card
+   shows the latest value and the last 10 minutes (refreshes every 5 s), and
+   **Full trace** opens the whole trace; the encounter "Continuous fetal
+   monitoring" has an **Observation Form** with a summary row per minute:
+   `LOINC:55283-6 · Fetal Heart rate · <value> · /min`.
 
 ### Real gateway
 
@@ -212,9 +226,9 @@ delete it to start over.
 | `src/sonic_engine/tls.py` | Mutual TLS: client certificate CN into each request; TLS contexts |
 | `src/sonic_engine/ingest.py` | Validate a batch against the contract schema, flatten to samples |
 | `src/sonic_engine/registry.py` | Measurement types (units, ranges, LOINC, patient or device) |
-| `src/sonic_engine/store.py` | SQLite: samples, readings and their delivery state, assignments, encounters |
-| `src/sonic_engine/forwarder.py` | Background thread: samples → readings → hospital, retries |
-| `src/sonic_engine/fhir.py` | The FHIR Observation and Encounter the engine sends |
+| `src/sonic_engine/store.py` | SQLite: samples, traces and readings with their delivery state, assignments, encounters |
+| `src/sonic_engine/forwarder.py` | Background thread: samples → traces and readings → hospital, retries |
+| `src/sonic_engine/fhir.py` | The FHIR Observations (summary and SampledData trace) and Encounter the engine sends |
 | `src/sonic_engine/hospital/openemr.py` | OpenEMR connector (Backend Services login, encounters, Observations) |
 | `../emr-demo/oe-module-sonic/` | OpenEMR module: stores fetal heart rate in the Observation form |
 | `src/sonic_engine/hospital/log.py` | Connector that only logs |

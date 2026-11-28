@@ -1,0 +1,188 @@
+{#
+ # "Fetal Heart Rate" card on the patient dashboard (src/Bootstrap.php adds it).
+ #
+ # No wearable linked: a field to link one by its serial (typed, or from a
+ # barcode scanner, which types it), and "Full trace" if there is earlier data.
+ # Linked: which wearable and since when, the latest value, the last 10
+ # minutes, "Full trace" (public/trace.php in its own tab, like the Vitals
+ # card's "Trend") and "Unlink".
+ #
+ # Link/unlink: public/assignment.php. Readings: public/trace_data.php.
+ #}
+{% extends "patient/card/card_base.html.twig" %}
+{% block content %}
+<div id="sonic-fhr-card" data-url="{{ dataUrl|attr }}" data-page="{{ pageUrl|attr }}"
+     data-dygraph="{{ dygraphUrl|attr }}" data-assign="{{ assignUrl|attr }}" data-csrf="{{ csrfToken|attr }}">
+{% if linked %}
+    <div class="d-flex align-items-baseline flex-wrap">
+        <span class="h3 mb-0 mr-1" id="sonic-fhr-now">&ndash;</span>
+        <span class="text-muted mr-3">bpm</span>
+        <span class="small" id="sonic-fhr-status"></span>
+        <span class="ml-auto">
+            <button type="button" class="btn btn-sm btn-secondary" id="sonic-fhr-open">
+                <i class="fa fa-chart-line"></i> {{ "Full trace"|xlt }}
+            </button>
+            <button type="button" class="btn btn-sm btn-outline-secondary" id="sonic-fhr-unlink">
+                <i class="fa fa-unlink"></i> {{ "Unlink"|xlt }}
+            </button>
+        </span>
+    </div>
+    <div id="sonic-fhr-mini" style="width: 100%; height: 140px;"></div>
+    <div class="small text-muted">
+        {{ "Wearable"|xlt }} <code>{{ serial|text }}</code>,
+        {{ "linked"|xlt }} {{ since|text }}{% if linkedBy %} {{ "by"|xlt }} {{ linkedBy|text }}{% endif %}.
+        {{ "Last 10 minutes, one value a second. Shaded: normal baseline 110-160 bpm."|xlt }}
+    </div>
+{% else %}
+    <form class="form-inline" id="sonic-fhr-link-form" autocomplete="off">
+        <label class="mr-2" for="sonic-fhr-serial">{{ "Wearable serial"|xlt }}</label>
+        <input type="text" class="form-control form-control-sm mr-2 text-monospace" id="sonic-fhr-serial"
+               maxlength="20" size="20" placeholder="XXXXXXXXXXXXXXXX" pattern="\s*[0-9A-Fa-f]{16}\s*" required
+               title="{{ "16 characters, 0-9 and A-F"|xla }}">
+        <button type="submit" class="btn btn-sm btn-primary">
+            <i class="fa fa-link"></i> {{ "Link wearable"|xlt }}
+        </button>
+        {% if hasData %}
+            <button type="button" class="btn btn-sm btn-secondary ml-2" id="sonic-fhr-open">
+                <i class="fa fa-chart-line"></i> {{ "Full trace"|xlt }}
+            </button>
+        {% endif %}
+    </form>
+    <div class="small text-muted mt-1">{{ "No wearable linked. Enter the serial on the wearable's label to start monitoring."|xlt }}</div>
+{% endif %}
+    <div class="small text-danger mt-1" id="sonic-fhr-error"></div>
+</div>
+<script>
+(function () {
+    const el = document.getElementById('sonic-fhr-card');
+    if (!el) { return; }
+    const errorEl = document.getElementById('sonic-fhr-error');
+
+    async function assign(fields) {
+        errorEl.textContent = '';
+        const body = new URLSearchParams(Object.assign({csrf_token: el.dataset.csrf}, fields));
+        try {
+            if (top.restoreSession) { top.restoreSession(); }
+            const r = await fetch(el.dataset.assign, {method: 'POST', body: body, credentials: 'same-origin'});
+            const result = await r.json();
+            if (!r.ok || !result.ok) { throw new Error(result.error || ('HTTP ' + r.status)); }
+            window.location.reload(); // redraw the dashboard with the new state
+        } catch (e) {
+            errorEl.textContent = e.message;
+        }
+    }
+
+    const openBtn = document.getElementById('sonic-fhr-open');
+    if (openBtn) {
+        openBtn.addEventListener('click', function () {
+            if (top.restoreSession) { top.restoreSession(); }
+            if (top.navigateTab) {
+                top.navigateTab(el.dataset.page, 'sonicfhr');
+            } else {
+                window.location.href = el.dataset.page;
+            }
+        });
+    }
+
+    const form = document.getElementById('sonic-fhr-link-form');
+    if (form) {
+        form.addEventListener('submit', function (ev) {
+            ev.preventDefault();
+            assign({action: 'link', serial: document.getElementById('sonic-fhr-serial').value});
+        });
+        return; // not linked: nothing to chart
+    }
+
+    document.getElementById('sonic-fhr-unlink').addEventListener('click', function () {
+        if (window.confirm({{ "Unlink this wearable? Its readings stop going to this patient."|xlj }})) {
+            assign({action: 'unlink'});
+        }
+    });
+
+    const WINDOW_MS = 10 * 60 * 1000;
+    const GAP_MS = 3000;
+    const nowEl = document.getElementById('sonic-fhr-now');
+    const statusEl = document.getElementById('sonic-fhr-status');
+    let graph = null;
+
+    // OpenEMR's own dygraphs, loaded only if the dashboard hasn't already
+    function withDygraph(done) {
+        if (window.Dygraph) { done(); return; }
+        const css = document.createElement('link');
+        css.rel = 'stylesheet';
+        css.href = el.dataset.dygraph.replace(/\.js$/, '.css');
+        document.head.appendChild(css);
+        const js = document.createElement('script');
+        js.src = el.dataset.dygraph;
+        js.onload = done;
+        document.head.appendChild(js);
+    }
+
+    function draw(points, now) {
+        const rows = [];
+        for (let i = 0; i < points.length; i++) {
+            if (i > 0 && points[i][0] - points[i - 1][0] > GAP_MS) {
+                rows.push([new Date(points[i - 1][0] + 1), null]);
+            }
+            rows.push([new Date(points[i][0]), points[i][1]]);
+        }
+        if (rows.length === 0) { rows.push([new Date(now), null]); }
+        const opts = {file: rows, dateWindow: [now - WINDOW_MS, now]};
+        if (graph === null) {
+            graph = new Dygraph(document.getElementById('sonic-fhr-mini'), rows, {
+                labels: ['Time', 'bpm'],
+                valueRange: [50, 210],
+                strokeWidth: 1.2,
+                connectSeparatedPoints: false,
+                legend: 'never',
+                axes: {y: {axisLabelWidth: 30}},
+                interactionModel: {},
+                dateWindow: opts.dateWindow,
+                underlayCallback: function (ctx, area, g) {
+                    const top = g.toDomYCoord(160), bottom = g.toDomYCoord(110);
+                    ctx.fillStyle = 'rgba(16, 185, 129, 0.12)';
+                    ctx.fillRect(area.x, top, area.w, bottom - top);
+                },
+            });
+            // Redraw when the card changes size (collapsed, window resized,
+            // dashboard built while its tab was hidden)
+            if (window.ResizeObserver) {
+                new ResizeObserver(function () { graph.resize(); })
+                    .observe(document.getElementById('sonic-fhr-mini'));
+            }
+        } else {
+            graph.updateOptions(opts);
+        }
+        const last = points[points.length - 1];
+        if (last) {
+            const age = Math.round((now - last[0]) / 1000);
+            nowEl.textContent = Math.round(last[1]);
+            statusEl.textContent = age <= 30 ? 'updated ' + age + ' s ago'
+                : 'no signal for ' + (age < 120 ? age + ' s' : Math.round(age / 60) + ' min');
+            statusEl.className = 'small ' + (age <= 30 ? 'text-muted' : 'text-warning');
+        } else {
+            nowEl.textContent = '–';
+            statusEl.textContent = 'waiting for readings';
+            statusEl.className = 'small text-muted';
+        }
+    }
+
+    async function refresh() {
+        try {
+            const r = await fetch(el.dataset.url + '?from=' + (Date.now() - WINDOW_MS), {credentials: 'same-origin'});
+            if (!r.ok) { throw new Error('HTTP ' + r.status); }
+            const body = await r.json();
+            draw(body.points, body.now);
+        } catch (e) {
+            statusEl.textContent = 'could not load readings (' + e.message + ')';
+            statusEl.className = 'small text-warning';
+        }
+    }
+
+    withDygraph(function () {
+        refresh();
+        setInterval(refresh, 5000);
+    });
+})();
+</script>
+{% endblock %}

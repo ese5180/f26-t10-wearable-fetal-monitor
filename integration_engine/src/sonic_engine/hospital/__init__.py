@@ -8,7 +8,7 @@ for it. Raise PermanentError when the hospital rejected the reading itself
 from typing import Protocol
 
 from ..config import Settings
-from ..store import Reading, Store
+from ..store import Reading, Store, Trace
 
 
 class PermanentError(Exception):
@@ -19,6 +19,8 @@ class Hospital(Protocol):
     name: str
 
     def send(self, reading: Reading) -> str: ...
+
+    def send_trace(self, trace: Trace) -> str: ...
 
 
 def make_hospital(settings: Settings, store: Store) -> Hospital:

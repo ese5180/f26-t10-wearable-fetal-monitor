@@ -1,10 +1,15 @@
 """SQLite store: everything the engine keeps.
 
-Data flows through three tables:
+Data flows through these tables:
 
   samples   every value the gateway sent, keyed <xiao serial>/<type>/<t>, so a
-            value resent in any batch is stored once.
-  readings  what goes to the hospital: one per <serial>/<type>/<window start>,
+            value resent in any batch is stored once. dt_ms: the series
+            interval it came in (NULL for a single value).
+  traces    the live trace: consecutive samples of a series, as sent (no
+            averaging), in chunks of up to trace_max_points, forwarded as soon
+            as they arrive (patient assigned). Same delivery states as readings
+            (no "held": a trace is only made once its patient is known).
+  readings  the summary: one per <serial>/<type>/<window start>,
             the median of that window's samples, with its delivery state:
               held     no patient is assigned to the device for that time
               pending  waiting to be sent (or retried at next_try_ms)
@@ -19,6 +24,7 @@ Each thread gets its own connection; writes use BEGIN IMMEDIATE so the
 API threads and the forwarder thread don't trip over each other.
 """
 
+import json
 import sqlite3
 import statistics
 import threading
@@ -56,9 +62,28 @@ CREATE TABLE IF NOT EXISTS samples (
     t_ms          INTEGER NOT NULL,
     value         REAL NOT NULL,
     forward       INTEGER NOT NULL,
-    reading_key   TEXT
+    reading_key   TEXT,
+    dt_ms         INTEGER,
+    trace_key     TEXT
 );
+CREATE TABLE IF NOT EXISTS traces (
+    key           TEXT PRIMARY KEY,
+    device_serial TEXT NOT NULL,
+    type          TEXT NOT NULL,
+    t0_ms         INTEGER NOT NULL,
+    dt_ms         INTEGER NOT NULL,
+    data          TEXT NOT NULL,
+    patient_id    TEXT NOT NULL,
+    state         TEXT NOT NULL,
+    attempts      INTEGER NOT NULL DEFAULT 0,
+    next_try_ms   INTEGER NOT NULL DEFAULT 0,
+    remote_id     TEXT,
+    last_error    TEXT,
+    sent_ms       INTEGER
+);
+CREATE INDEX IF NOT EXISTS traces_due ON traces (state, next_try_ms);
 CREATE INDEX IF NOT EXISTS samples_open ON samples (forward, reading_key);
+CREATE INDEX IF NOT EXISTS samples_untraced ON samples (forward, trace_key);
 CREATE INDEX IF NOT EXISTS samples_latest ON samples (device_serial, type, t_ms);
 CREATE TABLE IF NOT EXISTS readings (
     key           TEXT PRIMARY KEY,
@@ -92,6 +117,7 @@ class Sample:
     t_ms: int
     value: float
     forward: bool
+    dt_ms: int | None = None  # series interval; None for a single value
 
     @property
     def key(self) -> str:
@@ -112,6 +138,18 @@ class Reading:
 
 
 @dataclass(frozen=True)
+class Trace:
+    key: str
+    device_serial: str
+    type: str
+    t0_ms: int
+    dt_ms: int
+    values: tuple[float | None, ...]
+    patient_id: str
+    attempts: int
+
+
+@dataclass(frozen=True)
 class IngestResult:
     new_batch: bool
     accepted: int
@@ -124,6 +162,11 @@ class Store:
         self._local = threading.local()
         conn = self._conn()
         conn.execute("PRAGMA journal_mode=WAL")
+        # Databases from before the live trace: add its sample columns first
+        cols = {r["name"] for r in conn.execute("PRAGMA table_info(samples)")}
+        if cols and "dt_ms" not in cols:
+            conn.execute("ALTER TABLE samples ADD COLUMN dt_ms INTEGER")
+            conn.execute("ALTER TABLE samples ADD COLUMN trace_key TEXT")
         conn.executescript(SCHEMA)
 
     def _conn(self) -> sqlite3.Connection:
@@ -175,9 +218,12 @@ class Store:
                 )
             before = c.total_changes
             c.executemany(
-                "INSERT OR IGNORE INTO samples (key, device_serial, type, t_ms, value, forward)"
-                " VALUES (?, ?, ?, ?, ?, ?)",
-                [(s.key, s.device_serial, s.type, s.t_ms, s.value, int(s.forward)) for s in samples],
+                "INSERT OR IGNORE INTO samples (key, device_serial, type, t_ms, value, forward, dt_ms)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?)",
+                [
+                    (s.key, s.device_serial, s.type, s.t_ms, s.value, int(s.forward), s.dt_ms)
+                    for s in samples
+                ],
             )
             accepted = c.total_changes - before
             return IngestResult(True, accepted, len(samples) - accepted)
@@ -226,6 +272,94 @@ class Store:
                 )
             return made
 
+    # --- samples -> traces (live) -----------------------------------------
+
+    def make_traces(self, max_points: int) -> int:
+        """Turn untraced series samples of assigned devices into trace chunks.
+
+        A chunk is consecutive slots of one device, type, interval and patient,
+        up to max_points long; a slot without a sample is None. Samples of a
+        device with no patient at their time stay untraced until it gets one.
+        """
+        made = 0
+        with self._tx() as c:
+            rows = c.execute(
+                "SELECT key, device_serial, type, t_ms, value, dt_ms FROM samples"
+                " WHERE forward = 1 AND trace_key IS NULL AND dt_ms IS NOT NULL"
+                " ORDER BY device_serial, type, t_ms"
+            ).fetchall()
+            assignments: dict[str, list[sqlite3.Row]] = {}
+            chunk: dict | None = None
+
+            def patient_at(serial: str, t: int) -> str | None:
+                if serial not in assignments:
+                    assignments[serial] = c.execute(
+                        "SELECT patient_id, start_ms, end_ms FROM assignments"
+                        " WHERE device_serial = ? ORDER BY start_ms DESC",
+                        (serial,),
+                    ).fetchall()
+                for a in assignments[serial]:
+                    if a["start_ms"] <= t and (a["end_ms"] is None or t < a["end_ms"]):
+                        return a["patient_id"]
+                return None
+
+            def flush() -> None:
+                nonlocal made
+                if chunk is None:
+                    return
+                values: list[float | None] = [None] * (max(chunk["slots"]) + 1)
+                for slot, v in chunk["slots"].items():
+                    values[slot] = v
+                key = f'{chunk["serial"]}/{chunk["type"]}/trace/{chunk["t0"]}'
+                made += c.execute(
+                    "INSERT OR IGNORE INTO traces"
+                    " (key, device_serial, type, t0_ms, dt_ms, data, patient_id, state)"
+                    " VALUES (?, ?, ?, ?, ?, ?, ?, 'pending')",
+                    (key, chunk["serial"], chunk["type"], chunk["t0"], chunk["dt"],
+                     json.dumps(values), chunk["patient"]),
+                ).rowcount
+                c.executemany(
+                    "UPDATE samples SET trace_key = ? WHERE key = ?",
+                    [(key, k) for k in chunk["keys"]],
+                )
+
+            for r in rows:
+                patient = patient_at(r["device_serial"], r["t_ms"])
+                if patient is None:
+                    continue
+                slot = None
+                if (
+                    chunk is not None
+                    and (chunk["serial"], chunk["type"], chunk["dt"], chunk["patient"])
+                    == (r["device_serial"], r["type"], r["dt_ms"], patient)
+                    and (r["t_ms"] - chunk["t0"]) % r["dt_ms"] == 0
+                ):
+                    slot = (r["t_ms"] - chunk["t0"]) // r["dt_ms"]
+                    if slot >= max_points:
+                        slot = None
+                if slot is None:
+                    flush()
+                    chunk = {"serial": r["device_serial"], "type": r["type"], "dt": r["dt_ms"],
+                             "patient": patient, "t0": r["t_ms"], "slots": {}, "keys": []}
+                    slot = 0
+                chunk["slots"][slot] = r["value"]
+                chunk["keys"].append(r["key"])
+            flush()
+        return made
+
+    def due_traces(self, now_ms: int, limit: int = 50) -> list[Trace]:
+        rows = self._conn().execute(
+            "SELECT key, device_serial, type, t0_ms, dt_ms, data, patient_id, attempts"
+            " FROM traces WHERE state = 'pending' AND next_try_ms <= ?"
+            " ORDER BY t0_ms LIMIT ?",
+            (now_ms, limit),
+        ).fetchall()
+        return [
+            Trace(r["key"], r["device_serial"], r["type"], r["t0_ms"], r["dt_ms"],
+                  tuple(json.loads(r["data"])), r["patient_id"], r["attempts"])
+            for r in rows
+        ]
+
     def due_readings(self, now_ms: int, limit: int = 50) -> list[Reading]:
         rows = self._conn().execute(
             "SELECT key, device_serial, type, t_ms, value, samples, patient_id, state, attempts"
@@ -235,26 +369,32 @@ class Store:
         ).fetchall()
         return [Reading(**dict(r)) for r in rows]
 
-    def mark_sent(self, key: str, remote_id: str, now_ms: int) -> None:
+    # Delivery state, for readings or traces
+    _DELIVERED = ("readings", "traces")
+
+    def mark_sent(self, key: str, remote_id: str, now_ms: int, table: str = "readings") -> None:
+        assert table in self._DELIVERED
         with self._tx() as c:
             c.execute(
-                "UPDATE readings SET state = 'sent', remote_id = ?, sent_ms = ?,"
+                f"UPDATE {table} SET state = 'sent', remote_id = ?, sent_ms = ?,"
                 " attempts = attempts + 1, last_error = NULL WHERE key = ?",
                 (remote_id, now_ms, key),
             )
 
-    def mark_retry(self, key: str, error: str, next_try_ms: int) -> None:
+    def mark_retry(self, key: str, error: str, next_try_ms: int, table: str = "readings") -> None:
+        assert table in self._DELIVERED
         with self._tx() as c:
             c.execute(
-                "UPDATE readings SET attempts = attempts + 1, last_error = ?, next_try_ms = ?"
+                f"UPDATE {table} SET attempts = attempts + 1, last_error = ?, next_try_ms = ?"
                 " WHERE key = ?",
                 (error, next_try_ms, key),
             )
 
-    def mark_failed(self, key: str, error: str) -> None:
+    def mark_failed(self, key: str, error: str, table: str = "readings") -> None:
+        assert table in self._DELIVERED
         with self._tx() as c:
             c.execute(
-                "UPDATE readings SET state = 'failed', attempts = attempts + 1, last_error = ?"
+                f"UPDATE {table} SET state = 'failed', attempts = attempts + 1, last_error = ?"
                 " WHERE key = ?",
                 (error, key),
             )
@@ -271,11 +411,14 @@ class Store:
             ).rowcount
 
     def retry_failed(self) -> int:
-        """Put permanently failed readings back in the queue (after fixing the cause)."""
+        """Put permanently failed readings and traces back in the queue (after fixing the cause)."""
         with self._tx() as c:
-            return c.execute(
-                "UPDATE readings SET state = 'pending', next_try_ms = 0 WHERE state = 'failed'"
-            ).rowcount
+            return sum(
+                c.execute(
+                    f"UPDATE {t} SET state = 'pending', next_try_ms = 0 WHERE state = 'failed'"
+                ).rowcount
+                for t in self._DELIVERED
+            )
 
     # --- assignments ----------------------------------------------------
 
@@ -326,6 +469,29 @@ class Store:
                 (patient_id, serial, start_ms),
             ).rowcount
             return start_ms, released
+
+    def replace_assignments(self, rows: list[tuple[str, str, int, int | None]]) -> int:
+        """Mirror the hospital's associations: (serial, patient_id, start_ms,
+        end_ms or None). Held readings that now have a patient are released;
+        new traces follow from make_traces(). Returns readings released."""
+        with self._tx() as c:
+            c.execute("DELETE FROM assignments")
+            c.executemany(
+                "INSERT INTO assignments (device_serial, patient_id, start_ms, end_ms) VALUES (?, ?, ?, ?)",
+                rows,
+            )
+            released = 0
+            for r in c.execute(
+                "SELECT key, device_serial, t_ms FROM readings WHERE state = 'held'"
+            ).fetchall():
+                patient = self._patient_at(c, r["device_serial"], r["t_ms"])
+                if patient is not None:
+                    released += c.execute(
+                        "UPDATE readings SET patient_id = ?, state = 'pending', next_try_ms = 0"
+                        " WHERE key = ?",
+                        (patient, r["key"]),
+                    ).rowcount
+            return released
 
     def unassign(self, serial: str, now_ms: int) -> bool:
         with self._tx() as c:
@@ -381,6 +547,13 @@ class Store:
                     (serial,),
                 )
             }
+            traces = {
+                r["state"]: r["n"]
+                for r in c.execute(
+                    "SELECT state, COUNT(*) AS n FROM traces WHERE device_serial = ? GROUP BY state",
+                    (serial,),
+                )
+            }
             out.append(
                 {
                     "serial": serial,
@@ -390,14 +563,20 @@ class Store:
                     "patient_id": assigned["patient_id"] if assigned else None,
                     "latest": latest,
                     "readings": readings,
+                    "traces": traces,
                 }
             )
         return out
 
     def last_errors(self, limit: int = 5) -> list[dict]:
         rows = self._conn().execute(
-            "SELECT key, state, attempts, last_error FROM readings"
-            " WHERE last_error IS NOT NULL AND state != 'sent' ORDER BY t_ms DESC LIMIT ?",
+            "SELECT key, state, attempts, last_error, t FROM ("
+            "  SELECT key, state, attempts, last_error, t_ms AS t FROM readings"
+            "   WHERE last_error IS NOT NULL AND state != 'sent'"
+            "  UNION ALL"
+            "  SELECT key, state, attempts, last_error, t0_ms AS t FROM traces"
+            "   WHERE last_error IS NOT NULL AND state != 'sent'"
+            ") ORDER BY t DESC LIMIT ?",
             (limit,),
         ).fetchall()
         return [dict(r) for r in rows]

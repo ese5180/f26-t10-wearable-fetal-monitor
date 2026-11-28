@@ -6,7 +6,7 @@ Mapping rules are in contract/README.md ("FHIR mapping").
 from datetime import datetime
 
 from .registry import TYPES
-from .store import Reading
+from .store import Reading, Trace
 
 LOINC = "http://loinc.org"
 UCUM = "http://unitsofmeasure.org"
@@ -67,6 +67,43 @@ def observation(reading: Reading, patient_id: str, encounter_id: str | None = No
         "device": {
             "identifier": {"system": DEVICE_ID_SYSTEM, "value": reading.device_serial},
             "display": f"Sonic Squad wearable {reading.device_serial}",
+        },
+    }
+    if encounter_id:
+        obs["encounter"] = {"reference": f"Encounter/{encounter_id}"}
+    return obs
+
+
+def trace_observation(trace: Trace, patient_id: str, encounter_id: str | None = None) -> dict:
+    """The live trace: consecutive values as FHIR SampledData (value = origin +
+    data, one every period ms from effectiveDateTime; "E" = no value)."""
+    t = TYPES[trace.type]
+    obs = {
+        "resourceType": "Observation",
+        "identifier": [{"system": OBSERVATION_ID_SYSTEM, "value": trace.key}],
+        "status": "final",
+        "category": [
+            {
+                "coding": [
+                    {"system": OBSERVATION_CATEGORY, "code": "vital-signs", "display": "Vital Signs"}
+                ]
+            }
+        ],
+        "code": {
+            "coding": [{"system": LOINC, "code": t.loinc, "display": t.display}],
+            "text": t.display,
+        },
+        "subject": {"reference": f"Patient/{patient_id}"},
+        "effectiveDateTime": fhir_datetime(trace.t0_ms),
+        "valueSampledData": {
+            "origin": {"value": 0, "unit": t.unit, "system": UCUM, "code": t.unit},
+            "period": trace.dt_ms,
+            "dimensions": 1,
+            "data": " ".join("E" if v is None else str(_round(v, t.unit)) for v in trace.values),
+        },
+        "device": {
+            "identifier": {"system": DEVICE_ID_SYSTEM, "value": trace.device_serial},
+            "display": f"Sonic Squad wearable {trace.device_serial}",
         },
     }
     if encounter_id:
