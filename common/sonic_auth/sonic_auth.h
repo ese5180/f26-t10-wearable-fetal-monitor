@@ -68,6 +68,15 @@ struct sonic_auth {
 	uint8_t oob[SONIC_AUTH_OOB_LEN];      /* ours, given to sonic_auth_init() */
 	uint8_t peer_oob[SONIC_AUTH_OOB_LEN]; /* valid after SONIC_AUTH_DONE */
 	char peer_cn[SONIC_AUTH_CN_MAX];      /* peer certificate's CN (its serial) */
+	/*
+	 * Optional, set by the caller after sonic_auth_init(): where to copy the
+	 * peer's certificate (DER) once it has been verified. peer_cert_len
+	 * stays 0 if it didn't fit. (The gateway forwards the wearable's to the
+	 * integration engine.)
+	 */
+	uint8_t *peer_cert;
+	size_t peer_cert_cap;
+	size_t peer_cert_len;
 };
 
 /* oob: our LE SC OOB data (r then c) from bt_le_oob_get_local() */

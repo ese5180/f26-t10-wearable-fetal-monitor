@@ -4,7 +4,7 @@
 
 #include <string.h>
 
-#define WINDOW_BATCHES (FHR_WINDOW / FHR_BATCH_LEN)
+#define WINDOW_BATCHES FHR_LEDGER_WINDOW
 
 static bool get(const uint8_t *bits, const struct fhr_ledger *l, uint32_t k)
 {
@@ -34,15 +34,28 @@ void fhr_ledger_init(struct fhr_ledger *l, uint32_t cap, uint8_t *acked, uint8_t
 	memset(sent, 0, FHR_LEDGER_BITMAP_BYTES(cap));
 }
 
+/* Batch k is no longer waiting for an acknowledgement */
+static void land(struct fhr_ledger *l, uint32_t k)
+{
+	if (!get(l->sent, l, k)) {
+		return;
+	}
+	put(l->sent, l, k, false);
+	for (uint32_t i = 0; i < l->in_flight; i++) {
+		if (l->flight[i].batch == k) {
+			l->flight[i] = l->flight[--l->in_flight];
+			return;
+		}
+	}
+}
+
 /* Forget batch `base` (acknowledged, or overwritten) */
 static void pop(struct fhr_ledger *l)
 {
 	if (!get(l->acked, l, l->base)) {
 		l->unacked--;
 		l->dropped += FHR_BATCH_LEN;
-		if (get(l->sent, l, l->base)) {
-			l->in_flight--;
-		}
+		land(l, l->base);
 	}
 	put(l->acked, l, l->base, false);
 	put(l->sent, l, l->base, false);
@@ -62,8 +75,13 @@ void fhr_ledger_batch_done(struct fhr_ledger *l)
 
 bool fhr_ledger_next(struct fhr_ledger *l, int64_t now_ms, uint32_t *batch)
 {
-	if (l->in_flight > 0 && now_ms - l->last_progress_ms >= FHR_LEDGER_RESEND_MS) {
-		fhr_ledger_resend_all(l, now_ms); /* no acknowledgements: assume lost */
+	/* A batch that went unacknowledged too long was lost: send it again */
+	for (uint32_t i = 0; i < l->in_flight;) {
+		if (now_ms - l->flight[i].sent_ms >= FHR_LEDGER_RESEND_MS) {
+			land(l, l->flight[i].batch); /* moves the last entry to i */
+		} else {
+			i++;
+		}
 	}
 	if (l->head == l->base || l->in_flight >= WINDOW_BATCHES) {
 		return false;
@@ -91,11 +109,11 @@ bool fhr_ledger_next(struct fhr_ledger *l, int64_t now_ms, uint32_t *batch)
 
 void fhr_ledger_sent(struct fhr_ledger *l, uint32_t k, int64_t now_ms)
 {
-	if (k - l->base < l->head - l->base && !get(l->acked, l, k) && !get(l->sent, l, k)) {
+	if (k - l->base < l->head - l->base && !get(l->acked, l, k) && !get(l->sent, l, k) &&
+	    l->in_flight < WINDOW_BATCHES) {
 		put(l->sent, l, k, true);
-		if (l->in_flight == 0) {
-			l->last_progress_ms = now_ms; /* the resend timer starts now */
-		}
+		l->flight[l->in_flight].batch = k;
+		l->flight[l->in_flight].sent_ms = now_ms;
 		l->in_flight++;
 	}
 }
@@ -105,7 +123,6 @@ void fhr_ledger_ack(struct fhr_ledger *l, uint32_t seq, uint32_t count, int64_t 
 	/* Whole batches inside the range */
 	uint32_t first = (seq + FHR_BATCH_LEN - 1) / FHR_BATCH_LEN;
 	uint64_t end = ((uint64_t)seq + count) / FHR_BATCH_LEN;
-	bool progress = false;
 
 	for (uint64_t k64 = first; k64 < end; k64++) {
 		uint32_t k = (uint32_t)k64;
@@ -115,15 +132,9 @@ void fhr_ledger_ack(struct fhr_ledger *l, uint32_t seq, uint32_t count, int64_t 
 		}
 		put(l->acked, l, k, true);
 		l->unacked--;
-		if (get(l->sent, l, k)) {
-			put(l->sent, l, k, false);
-			l->in_flight--;
-		}
-		progress = true;
+		land(l, k);
 	}
-	if (progress) {
-		l->last_progress_ms = now_ms;
-	}
+	(void)now_ms;
 	while (l->base != l->head && get(l->acked, l, l->base)) {
 		pop(l);
 	}
@@ -140,9 +151,8 @@ void fhr_ledger_ack_before(struct fhr_ledger *l, uint32_t next_seq, int64_t now_
 
 void fhr_ledger_resend_all(struct fhr_ledger *l, int64_t now_ms)
 {
-	for (uint32_t k = l->base; k != l->head; k++) {
-		put(l->sent, l, k, false);
+	while (l->in_flight > 0) {
+		land(l, l->flight[0].batch);
 	}
-	l->in_flight = 0;
-	l->last_progress_ms = now_ms;
+	(void)now_ms;
 }

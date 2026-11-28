@@ -1,6 +1,8 @@
 """HTTP API (served over mutual TLS by `sonic-engine serve`, see tls.py).
 
-  POST /v1/ingest   gateway batches (contract/README.md)
+  POST /v1/ingest     gateway batches (contract/README.md)
+  POST /v1/wearables  a XIAO's certificate, forwarded by a gateway after the
+                      XIAO's handshake (contract/README.md, "Signed readings")
   GET  /healthz     liveness
 
 Who is calling is decided by the TLS client certificate, not by anything in
@@ -12,8 +14,11 @@ Patient assignment and other admin is done with the CLI (sonic-engine --help),
 on the engine's host, against the same database.
 """
 
+import base64
+import binascii
 import json
 import logging
+import re
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
@@ -24,7 +29,7 @@ from .config import Settings
 from .forwarder import Forwarder, now_ms
 from .hospital import Hospital, make_hospital
 from .ingest import Ingestor, InvalidBatch
-from .signing import WearableVerifier
+from .signing import InvalidCertificate, WearableVerifier
 from .store import Store
 from .tls import request_client_cn
 
@@ -41,8 +46,9 @@ def create_app(
     ingestor = Ingestor(
         store,
         settings.contract_schema,
-        WearableVerifier(settings.wearable_ca, settings.wearable_certs_dir),
+        WearableVerifier(settings.wearable_ca, settings.wearable_certs_dir, store.wearable_cert),
         settings.require_signatures,
+        settings.hold_unverified_s * 1000,
     )
     if not settings.require_signatures:
         log.warning("wearable signatures not required (SONIC_REQUIRE_SIGNATURES=0): "
@@ -110,6 +116,29 @@ def create_app(
             "" if new else " (batch already received)",
         )
         return JSONResponse(result, status_code=202 if new else 200)
+
+    @app.post("/v1/wearables")
+    async def wearable(request: Request):
+        gateway = request_client_cn(request.scope)
+        if not gateway:
+            return error(401, "a gateway client certificate is required")
+        body = await request.body()
+        if len(body) > 4096:
+            return error(413, "too large")
+        try:
+            msg = json.loads(body)
+            serial, cert = msg["serial"], msg["cert"]
+            if not isinstance(serial, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,32}", serial):
+                raise ValueError("bad serial")
+            der = base64.b64decode(cert, validate=True)
+        except (ValueError, KeyError, TypeError, binascii.Error) as e:
+            return error(422, f"expected {{\"serial\", \"cert\" (base64 DER)}}: {e}")
+        try:
+            result = await run_in_threadpool(ingestor.register_wearable, serial, der, gateway, now_ms())
+        except InvalidCertificate as e:
+            log.warning("gateway %s forwarded an invalid certificate for %s: %s", gateway, serial, e)
+            return error(422, str(e))
+        return JSONResponse(result, status_code=200)
 
     @app.get("/healthz")
     async def healthz():

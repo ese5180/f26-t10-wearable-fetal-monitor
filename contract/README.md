@@ -218,10 +218,18 @@ drops a signed-type series without a valid signature and counts it in
 `unverified` (the rest of the batch is kept; `202`).
 
 - **Key:** each XIAO has a wearable certificate (CN = its serial) from the
-  wearable CA, made with `pki/make-certs.sh wearable <serial>`. The engine
-  reads `<serial>.crt` from its wearable certificates directory
-  (`SONIC_WEARABLE_CERTS_DIR`, default `pki/out/wearables`) and checks it
-  was issued by the wearable CA (`SONIC_WEARABLE_CA`).
+  wearable CA, made with `pki/make-certs.sh wearable <serial>`. The XIAO
+  shows it to the gateway in every secure-pairing handshake, and the gateway
+  forwards it right away with `POST /v1/wearables` (below). The engine checks
+  it was issued by the wearable CA (`SONIC_WEARABLE_CA`) and names that
+  serial, and keeps it. So the engine only needs the wearable CA installed;
+  a new XIAO works without any setup. A certificates directory
+  (`SONIC_WEARABLE_CERTS_DIR`, default `pki/out/wearables`) can pre-load
+  certificates.
+- **Readings before the certificate:** signed readings from a XIAO whose
+  certificate the engine doesn't have yet are **held** (counted in `held`),
+  then checked and stored when it arrives; after an hour
+  (`SONIC_HOLD_UNVERIFIED_S`) they are dropped.
 - **What is signed:** ECDSA P-256 with SHA-256, DER, base64 in `sig`, over
   `"SonicFHR1"` followed by the batch as the XIAO sent it, little-endian:
 
@@ -240,6 +248,24 @@ drops a signed-type series without a valid signature and counts it in
 - **Turning it off** for development: `SONIC_REQUIRE_SIGNATURES=0` accepts
   unsigned series. A signature that is present must still be valid.
 
+### `POST /v1/wearables`
+
+Same mutual TLS as `/v1/ingest`. Body:
+
+```json
+{ "serial": "7BA7BD6C04540382", "cert": "<base64 DER certificate>" }
+```
+
+| Status | Meaning | Gateway does |
+|---|---|---|
+| `200` | Stored (or already had it): `{"serial", "new", "released", "unverified"}`, `released` = held readings now stored | Free its certificate slot |
+| `422` | Not a wearable-CA certificate for that serial | Log an error, free the slot |
+| `401` / `5xx` / no response | As for batches | Retry with the batch backoff |
+
+The gateway has one slot for this (handshakes run one at a time); if it is
+still busy when the next XIAO pairs, the waiting certificate is dropped and
+its XIAO sends it again on its next connection.
+
 ## Delivery: XIAO → gateway → engine
 
 The XIAO keeps every reading until the engine has it (up to 3 hours,
@@ -256,8 +282,9 @@ The XIAO keeps every reading until the engine has it (up to 3 hours,
    frees them.
 3. If an acknowledgement never arrives (gateway lost power, connection
    dropped, XIAO moved to another gateway), the XIAO sends those readings
-   again on its next connection, or after a minute without any
-   acknowledgement. The engine stores each value once (keyed by serial,
+   again on its next connection, or when that batch has gone 30 s without
+   an acknowledgement (timed per batch, so live data being acknowledged
+   doesn't hold back a lost one). The engine stores each value once (keyed by serial,
    type and time, [Idempotency](#idempotency)), so a resend changes
    nothing, and readings may arrive in any order.
 

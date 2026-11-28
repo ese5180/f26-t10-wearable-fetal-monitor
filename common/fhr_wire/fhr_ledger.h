@@ -14,9 +14,11 @@
  *      backlog, newest to oldest, so the recent past fills in first.
  * At most FHR_WINDOW / FHR_BATCH_LEN batches wait for acknowledgement at a
  * time, and the backlog may only use all but one of them, so a live batch
- * never waits behind it. If nothing has been acknowledged for
- * FHR_LEDGER_RESEND_MS while batches wait, they are sent again (the gateway
- * may have dropped them).
+ * never waits behind it. A batch not acknowledged within
+ * FHR_LEDGER_RESEND_MS of being sent counts as lost (the gateway may have
+ * dropped it, e.g. while the engine was unreachable) and is sent again.
+ * This is timed per batch: acknowledgements of other batches (live data)
+ * don't keep a lost one waiting.
  */
 #pragma once
 
@@ -25,7 +27,8 @@
 
 #include "fhr_wire.h"
 
-#define FHR_LEDGER_RESEND_MS 60000
+#define FHR_LEDGER_RESEND_MS 30000
+#define FHR_LEDGER_WINDOW    (FHR_WINDOW / FHR_BATCH_LEN)
 #define FHR_LEDGER_BITMAP_BYTES(batches) (((batches) + 7) / 8)
 
 struct fhr_ledger {
@@ -34,10 +37,13 @@ struct fhr_ledger {
 	uint8_t *sent;
 	uint32_t base;      /* oldest batch kept */
 	uint32_t head;      /* batches completed */
-	uint32_t in_flight; /* sent, not acknowledged */
+	uint32_t in_flight; /* sent, not acknowledged (entries in flight[]) */
 	uint32_t unacked;   /* kept, not acknowledged */
 	uint32_t dropped;   /* readings overwritten before acknowledgement */
-	int64_t last_progress_ms;
+	struct {
+		uint32_t batch;
+		int64_t sent_ms;
+	} flight[FHR_LEDGER_WINDOW];
 };
 
 /* acked and sent: zeroed arrays of FHR_LEDGER_BITMAP_BYTES(cap) bytes */

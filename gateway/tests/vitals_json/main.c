@@ -101,7 +101,18 @@ int main(void)
 	fprintf(stderr, "overflow_detected\n");
 	printf("%s\n", vj_batch_end(&w) == 0 && w.overflow ? "OVERFLOW" : "NO-OVERFLOW");
 
-	/* 5: token rules */
+	/* 5: a wearable certificate for POST /v1/wearables (DER bytes 0..499) */
+	static uint8_t der[500];
+
+	for (size_t i = 0; i < sizeof(der); i++) {
+		der[i] = (uint8_t)i;
+	}
+	emit("wearable_cert", vj_wearable_cert(buf, sizeof(buf), "7BA7BD6C04540382", der, sizeof(der)));
+	fprintf(stderr, "wearable_cert_overflow\n");
+	printf("%s\n", vj_wearable_cert(small, sizeof(small), "7BA7BD6C04540382", der, sizeof(der)) == 0
+				? "OVERFLOW" : "NO-OVERFLOW");
+
+	/* 6: token rules */
 	fprintf(stderr, "safe_tokens\n");
 	printf("%d%d%d%d%d\n", vj_safe_token("F4CE36A0B1C2"), vj_safe_token("0.3.1+abc"),
 	       vj_safe_token("bad\"quote"), vj_safe_token(""),

@@ -10,6 +10,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <mbedtls/x509_crt.h>
+
 #include "sonic_auth.h"
 
 struct pem {
@@ -44,6 +46,10 @@ static struct pem load(const char *dir, const char *name)
 
 static int failures;
 
+/* The wearable's certificate as the gateway received it (DER) */
+static uint8_t gw_saw_cert[1024];
+static size_t gw_saw_cert_len;
+
 static void check(const char *name, int ok)
 {
 	printf("%s %s\n", ok ? "ok  " : "FAIL", name);
@@ -70,6 +76,8 @@ static int run(const struct sonic_auth_creds *gw, const struct sonic_auth_creds 
 		oob_w[i] = (uint8_t)(0x50 + i);
 	}
 	sonic_auth_init(&g, true, gw, oob_g);
+	g.peer_cert = gw_saw_cert;
+	g.peer_cert_cap = sizeof(gw_saw_cert);
 	sonic_auth_init(&w, false, wear, oob_w);
 	*gw_rv = *w_rv = 0;
 
@@ -110,6 +118,7 @@ static int run(const struct sonic_auth_creds *gw, const struct sonic_auth_creds 
 		goto out;
 	}
 	ok = memcmp(g.peer_oob, oob_w, 32) == 0 && memcmp(w.peer_oob, oob_g, 32) == 0;
+	gw_saw_cert_len = g.peer_cert_len;
 	strcpy(gw_saw_cn, g.peer_cn);
 out:
 	sonic_auth_free(&g);
@@ -152,6 +161,16 @@ int main(int argc, char **argv)
 	check("genuine gateway and wearable pair, OOB data exchanged",
 	      run(&gw, &wear, NONE, cn, &grv, &wrv));
 	check("gateway learns the wearable's serial from its certificate", strcmp(cn, argv[3]) == 0);
+	{
+		/* ...and gets the certificate itself, to forward to the engine */
+		mbedtls_x509_crt c;
+
+		mbedtls_x509_crt_init(&c);
+		check("gateway receives the wearable's certificate (DER)",
+		      gw_saw_cert_len > 300 &&
+			      mbedtls_x509_crt_parse_der(&c, gw_saw_cert, gw_saw_cert_len) == 0);
+		mbedtls_x509_crt_free(&c);
+	}
 
 	/* A device with a certificate from another CA (the engine's server cert) */
 	struct sonic_auth_creds rogue_gw = {wca.buf, wca.len, ecert.buf, ecert.len, ekey.buf, ekey.len};

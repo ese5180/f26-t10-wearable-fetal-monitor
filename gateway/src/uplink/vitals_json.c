@@ -167,6 +167,19 @@ void vj_device_end(struct vj *w)
 	w->devices++;
 }
 
+size_t vj_wearable_cert(char *buf, size_t cap, const char *serial, const uint8_t *der, size_t len)
+{
+	struct vj w;
+
+	vj_init(&w, buf, cap);
+	puts_(&w, "{\"serial\":");
+	put_str(&w, serial);
+	puts_(&w, ",\"cert\":\"");
+	put_base64(&w, der, len);
+	puts_(&w, "\"}");
+	return w.overflow ? 0 : w.len;
+}
+
 size_t vj_batch_end(struct vj *w)
 {
 	puts_(w, "]}");

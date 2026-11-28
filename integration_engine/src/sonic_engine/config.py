@@ -28,11 +28,15 @@ class Settings(BaseSettings):
     tls_client_ca: Path = PKI / "gateway-ca.crt"
 
     # Wearable signatures (SEC 04, signing.py): readings of signed types are
-    # dropped unless signed by a XIAO whose certificate is in
-    # wearable_certs_dir (<serial>.crt) and was issued by wearable_ca.
+    # dropped unless signed by the XIAO, whose certificate (issued by
+    # wearable_ca) a gateway forwarded, or is in wearable_certs_dir
+    # (<serial>.crt, optional pre-loading).
     require_signatures: bool = True
     wearable_ca: Path = PKI / "wearable-ca.crt"
     wearable_certs_dir: Path = PKI / "wearables"
+    # Signed readings from a XIAO whose certificate hasn't arrived yet (the
+    # gateway forwards it after each handshake) are kept this long
+    hold_unverified_s: int = 3600
 
     # "openemr" or "log"
     hospital: str = "log"

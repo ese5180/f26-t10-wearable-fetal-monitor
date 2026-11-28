@@ -56,6 +56,22 @@ void vitals_init(void);
 /* Run a batch round now (debug shell). */
 void vitals_send_now(void);
 
+/*
+ * Wearable certificates for the engine (contract "Signed readings"): during
+ * a XIAO's handshake its certificate is copied into one shared slot and
+ * posted to the engine right away, so the engine can check that XIAO's
+ * signatures. One slot is enough as handshakes run one at a time; if it is
+ * still busy, the certificate is skipped and the XIAO's next connection
+ * sends it again (the engine keeps readings until it arrives).
+ */
+#define VITALS_CERT_MAX 560
+
+/* Handshake start: the slot to copy the certificate into, NULL if busy. */
+uint8_t *vitals_cert_claim(void);
+
+/* Handshake end: the slot holds serial's certificate (len 0: failed, free it). */
+void vitals_cert_done(const char *serial, size_t len);
+
 /* For the debug shell */
 const char *vitals_gateway_serial(void);
 int vitals_last_status(void); /* last HTTP status from the engine, or -errno, 0 if none */

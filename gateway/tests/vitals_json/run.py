@@ -48,6 +48,12 @@ def main() -> int:
                 check(name, True, f"({len(line)} bytes, {result['accepted']} values)")
             except (ValueError, InvalidBatch) as e:
                 check(name, False, f"{e}\n{line}")
+        elif name == "wearable_cert":
+            body = json.loads(line)
+            check(name, body["serial"] == "7BA7BD6C04540382"
+                  and base64.b64decode(body["cert"]) == bytes(i & 0xFF for i in range(500)), f"({len(line)} bytes)")
+        elif name == "wearable_cert_overflow":
+            check(name, line == "OVERFLOW")
         elif name == "overflow_detected":
             check(name, line == "OVERFLOW")
         elif name == "safe_tokens":

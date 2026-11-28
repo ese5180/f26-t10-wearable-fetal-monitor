@@ -42,6 +42,12 @@ void vj_fhr_batch(struct vj *w, const char *type, const struct fhr_batch *b);
 
 void vj_device_end(struct vj *w);
 
+/*
+ * The body of POST /v1/wearables: {"serial": ..., "cert": base64 DER}.
+ * Returns the length, or 0 if it didn't fit.
+ */
+size_t vj_wearable_cert(char *buf, size_t cap, const char *serial, const uint8_t *der, size_t len);
+
 /* Closes the batch. Returns the length, or 0 if anything overflowed. */
 size_t vj_batch_end(struct vj *w);
 

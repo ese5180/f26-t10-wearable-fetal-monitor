@@ -136,6 +136,13 @@ config GATEWAY_ENGINE_PATH
 	string "Integration engine ingest path"
 	default "/v1/ingest"
 
+config GATEWAY_ENGINE_WEARABLES_PATH
+	string "Integration engine path for wearable certificates"
+	default "/v1/wearables"
+	help
+	  Where each XIAO's certificate (from its secure pairing handshake)
+	  is posted, so the engine can check the XIAO's signed readings.
+
 config GATEWAY_ENGINE_SEC_TAG
 	int "TLS security tag for the engine credentials"
 	default 4242

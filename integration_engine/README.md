@@ -42,11 +42,14 @@ never leaves its owner.
   checks every signature itself (`src/sonic_engine/signing.py`), so it
   doesn't have to trust the gateway with the readings; unsigned or altered
   ones are dropped and counted as `unverified` (contract "Signed readings").
-- The engine reads each XIAO's certificate from `SONIC_WEARABLE_CERTS_DIR`
-  (default `../pki/out/wearables`, where `pki/make-certs.sh wearable <serial>`
-  writes it) and checks it against `SONIC_WEARABLE_CA`. A new XIAO's
-  certificate is picked up without restarting. On another host, copy
-  `wearable-ca.crt` and the `wearables/*.crt` files (not the keys).
+- The engine only needs the **wearable CA** (`SONIC_WEARABLE_CA`). Each
+  XIAO's certificate comes from the gateway, which received it in the
+  XIAO's pairing handshake and forwards it (`POST /v1/wearables`); the
+  engine checks it against the CA and keeps it in its database. Readings
+  that arrive before it are held for up to an hour, then checked. So a new
+  XIAO needs no engine setup. `SONIC_WEARABLE_CERTS_DIR` (default
+  `../pki/out/wearables`) can pre-load certificates; on another host just
+  copy `wearable-ca.crt`.
 - For development only, `SONIC_REQUIRE_SIGNATURES=0` accepts unsigned readings.
 
 **Engine → OpenEMR: verified TLS + SMART Backend Services.**

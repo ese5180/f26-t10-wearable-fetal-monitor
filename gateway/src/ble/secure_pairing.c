@@ -16,6 +16,7 @@
 
 #include "sonic_auth.h"
 #include "../uplink/engine_creds.h"
+#include "../uplink/vitals.h"
 
 LOG_MODULE_REGISTER(secure_pairing, LOG_LEVEL_INF);
 
@@ -32,6 +33,7 @@ static struct sonic_auth ctx;
 static struct sonic_auth_creds creds;
 static struct bt_le_oob local_oob;
 static uint16_t handle;
+static bool cert_claimed; /* the engine certificate slot is ours (vitals_cert_claim) */
 
 static uint8_t msg[SONIC_AUTH_MSG_MAX]; /* outgoing message */
 static size_t msg_len, msg_pos, frag_len;
@@ -187,6 +189,10 @@ static void process_fn_locked(void)
 		LOG_INF("XIAO %s proved its wearable certificate; pairing with OOB data",
 			ctx.peer_cn);
 		authenticated = true;
+		if (cert_claimed) {
+			vitals_cert_done(ctx.peer_cn, ctx.peer_cert_len);
+			cert_claimed = false;
+		}
 		/* oob_data_request() then supplies both sides' OOB data */
 		int err = bt_conn_set_security(conn, BT_SECURITY_L4);
 
@@ -237,6 +243,10 @@ static void start_fn_locked(void)
 		return;
 	}
 	sonic_auth_init(&ctx, true, &creds, (const uint8_t *)&local_oob.le_sc_data);
+	/* The XIAO's certificate, to forward to the engine (vitals.h) */
+	ctx.peer_cert = vitals_cert_claim();
+	ctx.peer_cert_cap = ctx.peer_cert != NULL ? VITALS_CERT_MAX : 0;
+	cert_claimed = ctx.peer_cert != NULL;
 	err = sonic_auth_start(&ctx, msg, sizeof(msg), &msg_len);
 	if (err) {
 		fail("handshake start failed", err);
@@ -293,6 +303,10 @@ int secure_pairing_start(struct bt_conn *c)
 
 static void release(void)
 {
+	if (cert_claimed) {
+		vitals_cert_done(NULL, 0); /* handshake failed: give the slot back */
+		cert_claimed = false;
+	}
 	(void)k_work_cancel_delayable(&read_work);
 	(void)k_work_cancel_delayable(&timeout_work);
 	sonic_auth_free(&ctx);

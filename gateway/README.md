@@ -102,6 +102,10 @@ XIAO ──FHR notify──▶ BT RX: vitals_record_batch() ──per-XIAO queue
   old readings (or a full backlog window), the next one goes after 1 s
   (`CONFIG_GATEWAY_VITALS_CATCHUP_MS`) instead of 10 s, so a backlog drains
   at several times real time while the current value stays live.
+- **Wearable certificates:** right after a XIAO's handshake, the gateway
+  posts the certificate it received to the engine (`/v1/wearables`), so the
+  engine can check that XIAO's signatures without any setup. One shared slot
+  (560 B), as handshakes run one at a time.
 - The batch format is `../contract/README.md`; `tests/vitals_json/run.py`
   checks the gateway's JSON against the contract schema on the host.
 - A batch is kept unchanged (same `batch_id`, `<serial>-<boot>-<seq>`) until

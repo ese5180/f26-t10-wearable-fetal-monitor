@@ -16,6 +16,10 @@ Data flows through these tables:
               sent     the hospital has it (remote_id)
               failed   the hospital rejected it permanently (last_error)
   batches   batch_ids already accepted, so a resent batch changes nothing.
+  wearable_certs  each XIAO's certificate (DER), as a gateway forwarded it
+            after the XIAO's handshake, checked against the wearable CA.
+  held      signed observations whose XIAO's certificate hasn't arrived yet;
+            checked and stored once it does, dropped after a while.
 
 Device -> patient assignments live here too (never in firmware), and the
 hospital encounter each patient's readings are filed under.
@@ -101,6 +105,19 @@ CREATE TABLE IF NOT EXISTS readings (
     sent_ms       INTEGER
 );
 CREATE INDEX IF NOT EXISTS readings_due ON readings (state, next_try_ms);
+CREATE TABLE IF NOT EXISTS wearable_certs (
+    serial         TEXT PRIMARY KEY,
+    der            BLOB NOT NULL,
+    gateway_serial TEXT NOT NULL,
+    received_ms    INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS held (
+    id            INTEGER PRIMARY KEY,
+    device_serial TEXT NOT NULL,
+    obs           TEXT NOT NULL,
+    received_ms   INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS held_device ON held (device_serial);
 CREATE TABLE IF NOT EXISTS encounters (
     patient_id   TEXT NOT NULL,
     day          TEXT NOT NULL,
@@ -198,8 +215,10 @@ class Store:
         samples: list[Sample],
         observations: int,
         now_ms: int,
+        held: list[tuple[str, dict]] = (),
     ) -> IngestResult:
-        """Store one batch atomically. A batch_id seen before changes nothing."""
+        """Store one batch atomically. A batch_id seen before changes nothing.
+        held: (serial, observation) to keep until the XIAO's certificate arrives."""
         with self._tx() as c:
             cur = c.execute(
                 "INSERT OR IGNORE INTO batches VALUES (?, ?, ?, ?)",
@@ -216,6 +235,10 @@ class Store:
                          last_seen_ms = excluded.last_seen_ms""",
                     (serial, fw, gateway_serial, now_ms, now_ms),
                 )
+            c.executemany(
+                "INSERT INTO held (device_serial, obs, received_ms) VALUES (?, ?, ?)",
+                [(serial, json.dumps(obs), now_ms) for serial, obs in held],
+            )
             before = c.total_changes
             c.executemany(
                 "INSERT OR IGNORE INTO samples (key, device_serial, type, t_ms, value, forward, dt_ms)"
@@ -227,6 +250,42 @@ class Store:
             )
             accepted = c.total_changes - before
             return IngestResult(True, accepted, len(samples) - accepted)
+
+    # --- wearable certificates and held observations --------------------
+
+    def wearable_cert(self, serial: str) -> bytes | None:
+        row = self._conn().execute(
+            "SELECT der FROM wearable_certs WHERE serial = ?", (serial,)
+        ).fetchone()
+        return bytes(row["der"]) if row else None
+
+    def put_wearable_cert(self, serial: str, der: bytes, gateway_serial: str, now_ms: int) -> bool:
+        """Store (or replace) a checked certificate. True if it is new or changed."""
+        with self._tx() as c:
+            old = c.execute("SELECT der FROM wearable_certs WHERE serial = ?", (serial,)).fetchone()
+            if old is not None and bytes(old["der"]) == der:
+                return False
+            c.execute(
+                "INSERT OR REPLACE INTO wearable_certs VALUES (?, ?, ?, ?)",
+                (serial, der, gateway_serial, now_ms),
+            )
+            return True
+
+    def take_held(self, serial: str) -> list[dict]:
+        """Remove and return the observations held for this XIAO."""
+        with self._tx() as c:
+            rows = c.execute(
+                "SELECT id, obs FROM held WHERE device_serial = ? ORDER BY id", (serial,)
+            ).fetchall()
+            c.execute("DELETE FROM held WHERE device_serial = ?", (serial,))
+            return [json.loads(r["obs"]) for r in rows]
+
+    def expire_held(self, before_ms: int) -> int:
+        with self._tx() as c:
+            return c.execute("DELETE FROM held WHERE received_ms < ?", (before_ms,)).rowcount
+
+    def held_count(self) -> int:
+        return self._conn().execute("SELECT COUNT(*) FROM held").fetchone()[0]
 
     # --- windows -> readings -------------------------------------------
 

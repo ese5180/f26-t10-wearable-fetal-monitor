@@ -280,6 +280,10 @@ static int check_peer(struct sonic_auth *a, const char *label, const uint8_t *p,
 			a->peer_cn[nm->val.len] = '\0';
 		}
 	}
+	if (a->peer_cert != NULL && cert_len <= a->peer_cert_cap) {
+		memcpy(a->peer_cert, cert, cert_len);
+		a->peer_cert_len = cert_len;
+	}
 	*cert_out = cert;
 	*cert_len_out = cert_len;
 	*sig_out = sig - 1; /* with its length byte, as it went into the transcript */

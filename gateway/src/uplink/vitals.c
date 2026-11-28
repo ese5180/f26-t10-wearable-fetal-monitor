@@ -39,6 +39,28 @@ static uint32_t retry_secs = RETRY_MIN_SECS;
 static int last_status;
 static bool warned_unconfigured;
 
+/* The one wearable certificate slot (vitals_cert_claim()) */
+enum cert_state { CERT_FREE, CERT_FILLING, CERT_PENDING, CERT_POSTING };
+static struct {
+	enum cert_state state;
+	char serial[MFLT_ID_STR_MAX];
+	uint8_t der[VITALS_CERT_MAX];
+	size_t len;
+} cert;
+
+/* The POST being sent (or retried): what it acknowledges once the engine
+ * accepts it. Entries and the count change under `lock` (the Bluetooth
+ * thread checks it for repeats, vitals_record_batch()).
+ */
+static struct {
+	char serial[MFLT_ID_STR_MAX];
+	uint8_t count;
+	struct fhr_range ranges[VITALS_QUEUE_LEN]; /* one per batch taken */
+} inflight[XIAO_SLOTS];
+static int inflight_count;
+/* The batch being sent holds old readings: a XIAO is working through a backlog */
+static bool catching_up;
+
 static void vitals_fn(struct k_work *work);
 static K_WORK_DELAYABLE_DEFINE(vitals_work, vitals_fn);
 
@@ -54,6 +76,30 @@ static bool now_ms(int64_t *ms)
 }
 
 /* ---- Queues ---- */
+
+/* Lock held: the POST being sent already carries dev's batch seq */
+static bool in_post(const char *serial, uint32_t batch_seq)
+{
+	for (int i = 0; i < inflight_count; i++) {
+		if (strcmp(inflight[i].serial, serial) != 0) {
+			continue;
+		}
+		for (int j = 0; j < inflight[i].count; j++) {
+			if (inflight[i].ranges[j].seq == batch_seq) {
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
+static void inflight_reset(void)
+{
+	k_spinlock_key_t key = k_spin_lock(&lock);
+
+	inflight_count = 0;
+	k_spin_unlock(&lock, key);
+}
 
 void vitals_queue_init(struct vitals_queue *q)
 {
@@ -72,10 +118,17 @@ void vitals_record_batch(struct xiao *dev, const struct fhr_batch *b)
 	struct vitals_queue *q = &dev->vitals;
 	bool full = false;
 
+	/* A resend of a batch the gateway still has, queued or in the POST it
+	 * is retrying (the XIAO resends what isn't acknowledged in 30 s, e.g.
+	 * while the engine is unreachable): nothing to do
+	 */
 	for (int i = 0; i < q->count; i++) {
 		if (q->b[i].seq == b->seq) {
-			goto out; /* already have it (a resend) */
+			goto out;
 		}
+	}
+	if (in_post(dev->id.serial, b->seq)) {
+		goto out;
 	}
 	if (q->count < VITALS_QUEUE_LEN) {
 		q->b[q->count++] = *b;
@@ -85,7 +138,7 @@ void vitals_record_batch(struct xiao *dev, const struct fhr_batch *b)
 out:
 	k_spin_unlock(&lock, key);
 	if (full) {
-		LOG_WRN("%s: queue full, readings %u.. dropped (the XIAO resends them)",
+		LOG_WRN("%s: queue full (engine unreachable?), readings %u.. dropped; the XIAO resends them",
 			dev->id.serial, b->seq);
 	}
 }
@@ -121,16 +174,6 @@ static size_t take(struct xiao *dev, struct fhr_batch *out, size_t max)
 
 /* ---- Batches (uplink thread) ---- */
 
-/* What a POST acknowledges once the engine accepts it */
-static struct {
-	char serial[MFLT_ID_STR_MAX];
-	uint8_t count;
-	struct fhr_range ranges[VITALS_QUEUE_LEN]; /* one per batch taken */
-} inflight[XIAO_SLOTS];
-static int inflight_count;
-/* The batch being sent holds old readings: a XIAO is working through a backlog */
-static bool catching_up;
-
 /* Builds the next batch into batch[]. False: nothing to send. */
 static bool build_batch(void)
 {
@@ -143,7 +186,7 @@ static bool build_batch(void)
 	if (!now_ms(&now)) {
 		now = 0; /* the contract's "no time yet"; readings carry the XIAO's times */
 	}
-	inflight_count = 0;
+	inflight_reset();
 	catching_up = false;
 	vj_init(&w, batch, sizeof(batch));
 	vj_batch_begin(&w, gw_serial, engine_boot_count(), seq + 1, APP_VERSION_STRING, now);
@@ -187,6 +230,9 @@ static bool build_batch(void)
 				catching_up = true;
 			}
 			vj_device_end(&w);
+			/* Filled first, then counted under the lock, so the
+			 * Bluetooth thread only sees complete entries
+			 */
 			strncpy(inflight[inflight_count].serial, dev->id.serial,
 				sizeof(inflight[0].serial) - 1);
 			for (size_t i = 0; i < n; i++) {
@@ -194,7 +240,10 @@ static bool build_batch(void)
 				inflight[inflight_count].ranges[i].count = taken[i].n;
 			}
 			inflight[inflight_count].count = n;
+			k_spinlock_key_t key = k_spin_lock(&lock);
+
 			inflight_count++;
+			k_spin_unlock(&lock, key);
 		}
 		xiao_unpin(dev);
 	}
@@ -208,7 +257,7 @@ static bool build_batch(void)
 		 * Nothing is acknowledged, so the XIAOs resend.
 		 */
 		LOG_ERR("Batch overflowed, %d devices' readings resent later", w.devices);
-		inflight_count = 0;
+		inflight_reset();
 		return false;
 	}
 	seq++;
@@ -230,7 +279,7 @@ static void acknowledge(void)
 			xiao_unpin(dev);
 		}
 	}
-	inflight_count = 0;
+	inflight_reset();
 }
 
 static int send_all(int fd, const char *data, size_t len)
@@ -247,8 +296,8 @@ static int send_all(int fd, const char *data, size_t len)
 	return 0;
 }
 
-/* POST batch[] to the engine. Returns the HTTP status, or -errno. */
-static int post_batch(void)
+/* POST len bytes of JSON at body to the engine's path. Returns the HTTP status, or -errno. */
+static int post_json(const char *path, const char *body, size_t len)
 {
 	static const sec_tag_t tags[] = {CONFIG_GATEWAY_ENGINE_SEC_TAG};
 	struct zsock_addrinfo hints = {.ai_family = NET_AF_INET, .ai_socktype = NET_SOCK_STREAM};
@@ -294,10 +343,10 @@ static int post_batch(void)
 	snprintf(head, sizeof(head),
 		 "POST %s HTTP/1.1\r\nHost: %s\r\nContent-Type: application/json\r\n"
 		 "Content-Length: %u\r\nConnection: close\r\n\r\n",
-		 CONFIG_GATEWAY_ENGINE_PATH, CONFIG_GATEWAY_ENGINE_HOST, (unsigned)batch_len);
+		 path, CONFIG_GATEWAY_ENGINE_HOST, (unsigned)len);
 	rv = send_all(fd, head, strlen(head));
 	if (rv == 0) {
-		rv = send_all(fd, batch, batch_len);
+		rv = send_all(fd, body, len);
 	}
 	if (rv != 0) {
 		goto out;
@@ -327,6 +376,84 @@ out:
 	return rv;
 }
 
+/* ---- Wearable certificates ---- */
+
+uint8_t *vitals_cert_claim(void)
+{
+	k_spinlock_key_t key = k_spin_lock(&lock);
+	uint8_t *slot = NULL;
+
+	/* A certificate still waiting to be posted gives way: its XIAO sends
+	 * it again on its next connection
+	 */
+	if (cert.state == CERT_FREE || cert.state == CERT_PENDING) {
+		cert.state = CERT_FILLING;
+		cert.len = 0;
+		slot = cert.der;
+	}
+	k_spin_unlock(&lock, key);
+	return slot;
+}
+
+void vitals_cert_done(const char *serial, size_t len)
+{
+	k_spinlock_key_t key = k_spin_lock(&lock);
+	bool post = false;
+
+	if (cert.state == CERT_FILLING) {
+		if (len > 0 && len <= sizeof(cert.der) && serial != NULL && vj_safe_token(serial)) {
+			strncpy(cert.serial, serial, sizeof(cert.serial) - 1);
+			cert.serial[sizeof(cert.serial) - 1] = '\0';
+			cert.len = len;
+			cert.state = CERT_PENDING;
+			post = true;
+		} else {
+			cert.state = CERT_FREE;
+		}
+	}
+	k_spin_unlock(&lock, key);
+	if (post) {
+		/* Now, not at the next round: before the XIAO's first readings */
+		uplink_schedule(&vitals_work, K_NO_WAIT);
+	}
+}
+
+/* Post a waiting certificate. 0: none waiting, or done with it; else the
+ * engine is unreachable (keep it, *next set to retry).
+ */
+static int post_cert(k_timeout_t *next)
+{
+	k_spinlock_key_t key = k_spin_lock(&lock);
+
+	if (cert.state != CERT_PENDING) {
+		k_spin_unlock(&lock, key);
+		return 0;
+	}
+	cert.state = CERT_POSTING; /* the handshake can't refill it meanwhile */
+	k_spin_unlock(&lock, key);
+
+	size_t len = vj_wearable_cert(batch, sizeof(batch), cert.serial, cert.der, cert.len);
+	int status = len ? post_json(CONFIG_GATEWAY_ENGINE_WEARABLES_PATH, batch, len) : -ENOMEM;
+	bool done = (status >= 200 && status < 300) || status == 400 || status == 413 ||
+		    status == 422 || status == -ENOMEM;
+
+	if (status >= 200 && status < 300) {
+		LOG_INF("Engine has XIAO %s's certificate", cert.serial);
+	} else if (done) {
+		LOG_ERR("Engine refused XIAO %s's certificate (%d)", cert.serial, status);
+	} else {
+		LOG_WRN("XIAO %s's certificate not sent (%d), retrying in %u s", cert.serial,
+			status, retry_secs);
+		*next = K_SECONDS(retry_secs);
+		retry_secs = MIN(retry_secs * 2, RETRY_MAX_SECS);
+	}
+	last_status = status;
+	key = k_spin_lock(&lock);
+	cert.state = done ? CERT_FREE : CERT_PENDING;
+	k_spin_unlock(&lock, key);
+	return done ? 0 : status;
+}
+
 static void vitals_fn(struct k_work *work)
 {
 	k_timeout_t next = K_SECONDS(CONFIG_GATEWAY_VITALS_PERIOD_SECS);
@@ -345,7 +472,7 @@ static void vitals_fn(struct k_work *work)
 		if (batch_len == 0) {
 			(void)build_batch();
 			batch_len = 0;
-			inflight_count = 0;
+			inflight_reset();
 		}
 		goto reschedule;
 	}
@@ -353,11 +480,18 @@ static void vitals_fn(struct k_work *work)
 		goto reschedule;
 	}
 
+	/* A new XIAO's certificate first, so the engine can check its readings.
+	 * Built in batch[], which is free while no batch waits.
+	 */
+	if (batch_len == 0 && post_cert(&next) != 0) {
+		goto reschedule; /* engine unreachable: retry later */
+	}
+
 	for (int round = 0; round < ROUNDS_PER_RUN; round++) {
 		if (batch_len == 0 && !build_batch()) {
 			break;
 		}
-		int status = post_batch();
+		int status = post_json(CONFIG_GATEWAY_ENGINE_PATH, batch, batch_len);
 
 		last_status = status;
 		if (status >= 200 && status < 300) {

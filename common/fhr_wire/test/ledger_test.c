@@ -96,12 +96,46 @@ int main(void)
 	fhr_ledger_ack_before(&l, 12 * FHR_BATCH_LEN, 1000);
 	assert(l.base == 12 && l.unacked == 1);
 
-	/* No acknowledgements for a while: everything in flight is sent again */
+	/* A batch unacknowledged for too long is sent again */
 	assert(next(2000) == 12);
 	assert(next(2000) == UINT32_MAX);
 	assert(next(2000 + FHR_LEDGER_RESEND_MS - 1) == UINT32_MAX);
 	assert(next(2000 + FHR_LEDGER_RESEND_MS) == 12);
 	ack(12);
+
+	/* The field bug: the gateway lost two backlog batches while live data
+	 * kept being acknowledged. The lost ones are timed on their own, so
+	 * the live acks don't keep them (and the window) stuck.
+	 */
+	fhr_ledger_init(&l, CAP, acked, sent);
+	for (int i = 0; i < 6; i++) {
+		fhr_ledger_batch_done(&l); /* 0..5 */
+	}
+	int64_t t = 0;
+
+	assert(next(t) == 5 && next(t) == 4 && next(t) == 3); /* 4 and 3 get lost */
+	ack(5);
+	bool resent = false;
+
+	for (uint32_t live = 6; live < 20 && !resent; live++) {
+		t += 5000;
+		fhr_ledger_batch_done(&l);
+		/* As the XIAO does: send until the window is full; the live batch
+		 * comes first, then anything due again
+		 */
+		assert(next(t) == live);
+		ack(live);
+		for (uint32_t k; (k = next(t)) != UINT32_MAX;) {
+			if (k == 4 || k == 3) {
+				resent = true; /* the lost ones, due again */
+			} else {
+				assert(k <= 2); /* the rest of the backlog: delivered */
+				ack(k);
+			}
+		}
+	}
+	assert(resent && t == FHR_LEDGER_RESEND_MS); /* exactly when due, despite live acks */
+	assert(l.in_flight >= 1);
 
 	/* Overflow: the oldest unacknowledged batches are dropped and counted */
 	fhr_ledger_init(&l, CAP, acked, sent);
