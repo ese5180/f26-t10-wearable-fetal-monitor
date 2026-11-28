@@ -17,5 +17,11 @@ target_sources(app PRIVATE
 
 zephyr_library_include_directories(${ZEPHYR_BASE}/samples/bluetooth)
 
+# Certificate handshake shared with the gateway (src/secure_pairing.c)
+if(CONFIG_WEARABLE_SECURE_PAIRING)
+  target_sources(app PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../common/sonic_auth/sonic_auth.c)
+  target_include_directories(app PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../common/sonic_auth)
+endif()
+
 # From NCS peripheral_mds: Memfault metrics, trace reasons and platform config
 zephyr_include_directories(memfault_config)

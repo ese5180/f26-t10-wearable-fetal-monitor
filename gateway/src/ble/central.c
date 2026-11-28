@@ -19,6 +19,7 @@
 #include <bluetooth/services/mds.h>
 
 #include "link.h"
+#include "secure_pairing.h"
 #include "../xiao/xiao.h"
 #include "../xiao/xiao_ota.h"
 
@@ -280,6 +281,15 @@ static void identity_done(struct link *link, int err)
 		return;
 	}
 
+#if defined(CONFIG_GATEWAY_SECURE_PAIRING)
+	/* The serial the XIAO reports must be the one its certificate names */
+	if (strcmp(link->mds.serial, link->cert_serial) != 0) {
+		LOG_WRN("XIAO reports serial %s, certificate says %s", link->mds.serial,
+			link->cert_serial);
+		discovery_fail(link, "serial doesn't match certificate");
+		return;
+	}
+#endif
 	link->dev = xiao_on_connect(link, link->mds.serial, mds_client_project_key(link));
 	if (link->dev == NULL) {
 		discovery_fail(link, "no room in XIAO registry");
@@ -391,12 +401,39 @@ static void discovery_next(void)
 	for (size_t i = 0; i < ARRAY_SIZE(links); i++) {
 		if (links[i].step == LINK_WAIT_DISCOVERY) {
 			discovering = &links[i];
+#if defined(CONFIG_GATEWAY_SECURE_PAIRING)
+			/* Certificate handshake, then pairing (secure_pairing.h) */
+			links[i].step = LINK_AUTH;
+			if (secure_pairing_start(links[i].conn)) {
+				discovery_fail(&links[i], "secure pairing failed to start");
+			}
+#else
 			links[i].step = LINK_DISCOVERING;
 			discovery_start_stage(&links[i], DISC_MDS);
+#endif
 			return;
 		}
 	}
 }
+
+#if defined(CONFIG_GATEWAY_SECURE_PAIRING)
+/* Pairing after the certificate handshake finished: discover at level 4. */
+static void auth_paired(struct link *link, bt_security_t level, enum bt_security_err err)
+{
+	if (link != discovering) {
+		return;
+	}
+	if (err || level < BT_SECURITY_L4 ||
+	    !secure_pairing_peer_serial(link->conn, link->cert_serial,
+					sizeof(link->cert_serial))) {
+		discovery_fail(link, err ? bt_security_err_to_str(err) : "pairing below level 4");
+		return;
+	}
+	LOG_INF("Paired with XIAO %s (certificate verified, level 4)", link->cert_serial);
+	link->step = LINK_DISCOVERING;
+	discovery_start_stage(link, DISC_MDS);
+}
+#endif
 
 /* ---- Connection callbacks ---- */
 
@@ -409,6 +446,16 @@ static void mtu_exchanged(struct bt_conn *conn, uint8_t err, struct bt_gatt_exch
 	}
 	link->step = LINK_WAIT_DISCOVERY;
 	discovery_next();
+}
+
+static void start_mtu_exchange(struct link *link)
+{
+	link->step = LINK_MTU;
+	link->mtu_params.func = mtu_exchanged;
+	if (bt_gatt_exchange_mtu(link->conn, &link->mtu_params)) {
+		/* Already exchanged (e.g. by the XIAO) */
+		mtu_exchanged(link->conn, 0, &link->mtu_params);
+	}
 }
 
 static void connected(struct bt_conn *conn, uint8_t conn_err)
@@ -431,11 +478,18 @@ static void connected(struct bt_conn *conn, uint8_t conn_err)
 
 	LOG_INF("Connected: %s", bt_conn_dst_str(conn));
 
+#if defined(CONFIG_GATEWAY_SECURE_PAIRING)
+	/* MTU first (the handshake's messages are long), then the certificate
+	 * handshake and OOB pairing in discovery_next(), one link at a time
+	 */
+	start_mtu_exchange(link);
+#else
 	/* MDS characteristics require an encrypted link (Just Works pairing) */
 	link->step = LINK_SECURING;
 	if (bt_conn_set_security(conn, BT_SECURITY_L2)) {
 		link_drop(link, "pairing failed to start");
 	}
+#endif
 	scan_update();
 }
 
@@ -443,6 +497,11 @@ static void security_changed(struct bt_conn *conn, bt_security_t level, enum bt_
 {
 	struct link *link = link_by_conn(conn);
 
+#if defined(CONFIG_GATEWAY_SECURE_PAIRING)
+	if (link != NULL && link->step == LINK_AUTH) {
+		auth_paired(link, level, err);
+	}
+#else
 	if (link == NULL || link->step != LINK_SECURING) {
 		return;
 	}
@@ -450,13 +509,8 @@ static void security_changed(struct bt_conn *conn, bt_security_t level, enum bt_
 		link_drop(link, bt_security_err_to_str(err));
 		return;
 	}
-
-	link->step = LINK_MTU;
-	link->mtu_params.func = mtu_exchanged;
-	if (bt_gatt_exchange_mtu(conn, &link->mtu_params)) {
-		/* Already exchanged (e.g. by the XIAO) */
-		mtu_exchanged(conn, 0, &link->mtu_params);
-	}
+	start_mtu_exchange(link);
+#endif
 }
 
 static void disconnected(struct bt_conn *conn, uint8_t reason)
@@ -475,6 +529,9 @@ static void disconnected(struct bt_conn *conn, uint8_t reason)
 		xiao_ota_device_lost(link->dev);
 	}
 	smp_bt_client_link_lost(link);
+#if defined(CONFIG_GATEWAY_SECURE_PAIRING)
+	secure_pairing_lost(conn);
+#endif
 
 	if (discovering == link) {
 		discovering = NULL;
@@ -495,6 +552,9 @@ BT_CONN_CB_DEFINE(central_callbacks) = {
 
 int central_start(void)
 {
+#if defined(CONFIG_GATEWAY_SECURE_PAIRING)
+	secure_pairing_init();
+#endif
 	scan_update();
 	return scanning ? 0 : -EIO;
 }

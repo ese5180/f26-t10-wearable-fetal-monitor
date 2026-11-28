@@ -70,7 +70,7 @@ static int cmd_begin(const struct shell *sh, size_t argc, char **argv)
 	int which = parse_cred(argv[1]);
 
 	if (which < 0) {
-		shell_error(sh, "Unknown credential %s (ca, cert, key)", argv[1]);
+		shell_error(sh, "Unknown credential %s (ca, cert, key, wca)", argv[1]);
 		return -EINVAL;
 	}
 	clear_staging();
@@ -135,7 +135,7 @@ static int cmd_delete(const struct shell *sh, size_t argc, char **argv)
 }
 
 SHELL_STATIC_SUBCMD_SET_CREATE(engine_cred_cmds,
-	SHELL_CMD_ARG(begin, NULL, "Start a credential: ca, cert or key", cmd_begin, 2, 0),
+	SHELL_CMD_ARG(begin, NULL, "Start a credential: ca, cert, key or wca", cmd_begin, 2, 0),
 	SHELL_CMD_ARG(line, NULL, "Add one PEM line", cmd_line, 2, 8),
 	SHELL_CMD(end, NULL, "Store the credential", cmd_end),
 	SHELL_CMD(delete, NULL, "Delete all engine credentials", cmd_delete),

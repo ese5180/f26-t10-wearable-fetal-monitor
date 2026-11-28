@@ -1,0 +1,6 @@
+config SONIC_MCUBOOT_HUK
+	bool "Load the hardware unique key into the CryptoCell at boot"
+	depends on HW_UNIQUE_KEY_LOAD
+	default y
+	help
+	  See load_huk.c.

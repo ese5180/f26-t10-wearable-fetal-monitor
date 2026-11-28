@@ -23,6 +23,11 @@ endif()
 
 native_simulator_set_final_executable(${DEFAULT_IMAGE})
 
+# MCUboot hook that loads the XIAO's hardware unique key (mcuboot_huk/load_huk.c)
+if(SB_CONFIG_BOOTLOADER_MCUBOOT)
+  set(mcuboot_EXTRA_ZEPHYR_MODULES ${CMAKE_CURRENT_LIST_DIR}/mcuboot_huk CACHE INTERNAL "")
+endif()
+
 # XIAO BLE: two outputs at the top of the build directory, updated on every
 # build (pristine or not):
 #   merged.uf2             MCUboot plus the signed app, for copying to the

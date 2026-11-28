@@ -4,6 +4,9 @@
  *   ca    the server CA: the engine's certificate must be signed by it
  *   cert  this gateway's certificate (CN = the gateway's serial)
  *   key   this gateway's private key
+ *   wca   the wearable CA: a XIAO must prove it holds a certificate from it
+ *         before the gateway pairs with it (src/ble/secure_pairing.h). Not
+ *         loaded into the TLS store.
  *
  * They live in TF-M Protected Storage (secure partition, encrypted with a
  * key derived from the chip's hardware unique key, kept across reboots and
@@ -25,14 +28,18 @@ enum engine_cred {
 	ENGINE_CRED_CA,
 	ENGINE_CRED_CERT,
 	ENGINE_CRED_KEY,
+	ENGINE_CRED_WEARABLE_CA,
 	ENGINE_CRED_COUNT,
 };
 
 /* Load stored credentials into the TLS store; bump the boot counter. */
 void engine_creds_init(void);
 
-/* All three credentials are loaded. */
+/* The engine credentials (ca, cert, key) are loaded. */
 bool engine_creds_ready(void);
+
+/* A loaded credential as NUL-terminated PEM; *len includes the NUL. NULL if absent. */
+const char *engine_creds_pem(enum engine_cred which, size_t *len);
 
 /* Stored size in bytes, 0 if absent. */
 size_t engine_creds_size(enum engine_cred which);

@@ -9,6 +9,11 @@
  *   → look up (or create) the XIAO's registry record → discover HRS and SMP
  *   → subscribe, one at a time (heart rate, SMP responses, MDS chunks) → ready
  *
+ * With CONFIG_GATEWAY_SECURE_PAIRING the order is instead: ATT MTU
+ * exchange → (in the discovery queue) certificate handshake and level 4
+ * OOB pairing (secure_pairing.h) → discover MDS → the serial must match the
+ * certificate → as above.
+ *
  * Discovery uses NCS's GATT Discovery Manager, which handles one
  * discovery at a time, so links wait their turn.
  */

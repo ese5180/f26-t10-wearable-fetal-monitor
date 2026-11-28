@@ -24,6 +24,8 @@
 #include <memfault/metrics/metrics.h>
 
 #include "battery.h"
+#include "secure_pairing.h"
+#include "wearable_creds.h"
 #include "temperature.h"
 #include "time_client.h"
 
@@ -76,7 +78,15 @@ static void security_changed(struct bt_conn *conn, bt_security_t level,
 		       bt_security_err_to_str(err));
 	}
 
-	if (level >= BT_SECURITY_L2) {
+#if defined(CONFIG_WEARABLE_SECURE_PAIRING)
+	/* Memfault data and the clock only from a gateway that proved its
+	 * certificate (paired at level 4 after the handshake)
+	 */
+	bool trusted = !err && secure_pairing_trusted(conn);
+#else
+	bool trusted = level >= BT_SECURITY_L2;
+#endif
+	if (trusted) {
 		if (!mds_conn) {
 			mds_conn = conn;
 			/* Gateway's clock, for Memfault event timestamps */
@@ -170,6 +180,10 @@ static void auth_cancel(struct bt_conn *conn)
 
 static struct bt_conn_auth_cb auth_cb_display = {
 	.cancel = auth_cancel,
+#if defined(CONFIG_WEARABLE_SECURE_PAIRING)
+	/* OOB pairing after the certificate handshake (src/secure_pairing.h) */
+	.oob_data_request = secure_pairing_oob_request,
+#endif
 };
 
 static void hrs_notify(void)
@@ -238,6 +252,11 @@ int main(void)
 		return 0;
 	}
 
+#if defined(CONFIG_WEARABLE_SECURE_PAIRING)
+	/* Hardware unique key for the credential storage; may restart once */
+	wearable_creds_boot();
+#endif
+
 	err = bt_enable(NULL);
 	if (err) {
 		printk("Bluetooth init failed (err %d)\n", err);
@@ -247,7 +266,6 @@ int main(void)
 	printk("Bluetooth initialized\n");
 
 	bt_conn_auth_cb_register(&auth_cb_display);
-
 	/* From NCS peripheral_mds */
 	err = bt_conn_auth_info_cb_register(&conn_auth_info_callbacks);
 	if (err) {
@@ -262,6 +280,11 @@ int main(void)
 			return 0;
 		}
 	}
+
+#if defined(CONFIG_WEARABLE_SECURE_PAIRING)
+	/* After settings_load(): the credentials live in the settings partition */
+	secure_pairing_init();
+#endif
 
 	bt_hrs_cb_register(&hrs_cb);
 

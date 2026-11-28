@@ -1,13 +1,16 @@
 #!/usr/bin/env bash
 # Development PKI for the gateway, the integration engine and the demo OpenEMR.
 #
-# Two certificate authorities, so a certificate made for one job can't be
-# used for the other:
-#   server CA   signs server certificates: the engine's and OpenEMR's.
-#               The gateway trusts it to know it's talking to the engine;
-#               the engine trusts it to know it's talking to OpenEMR.
-#   gateway CA  signs gateway client certificates (CN = gateway serial).
-#               The engine accepts only connections with one of these.
+# Three certificate authorities, so a certificate made for one job can't be
+# used for another:
+#   server CA    signs server certificates: the engine's and OpenEMR's.
+#                The gateway trusts it to know it's talking to the engine;
+#                the engine trusts it to know it's talking to OpenEMR.
+#   gateway CA   signs gateway certificates (CN = gateway serial). The engine
+#                accepts only connections with one of these, and wearables
+#                pair only with gateways that prove they hold one.
+#   wearable CA  signs wearable certificates (CN = the XIAO's serial).
+#                Gateways pair only with wearables that prove they hold one.
 #
 # All keys are ECDSA P-256 (small TLS handshakes for the gateway).
 # Everything is written to pki/out/ (git-ignored). The CA keys are the
@@ -15,7 +18,8 @@
 #
 # Usage:
 #   pki/make-certs.sh init                 CAs + engine + OpenEMR server certs
-#   pki/make-certs.sh gateway <serial>     client cert for one gateway
+#   pki/make-certs.sh gateway <serial>     certificate for one gateway
+#   pki/make-certs.sh wearable <serial>    certificate for one XIAO (16 hex)
 #   ENGINE_SANS="DNS:mybox.local,IP:192.168.1.20" pki/make-certs.sh engine
 #                                          re-issue the engine cert with extra
 #                                          names (how a real gateway reaches it)
@@ -28,7 +32,7 @@ OUT="$(cd "$(dirname "$0")" && pwd)/out"
 DAYS_CA=3650
 DAYS_LEAF=825
 
-mkdir -p "$OUT/gateways"
+mkdir -p "$OUT/gateways" "$OUT/wearables"
 chmod 700 "$OUT"
 umask 077
 
@@ -77,6 +81,7 @@ case "${1:-}" in
 init)
     make_ca server-ca "Sonic Squad Server CA"
     make_ca gateway-ca "Sonic Squad Gateway CA"
+    make_ca wearable-ca "Sonic Squad Wearable CA"
     engine_cert
     openemr_cert
     ;;
@@ -90,6 +95,13 @@ gateway)
     serial=${2:?usage: $0 gateway <serial>}
     [[ "$serial" =~ ^[A-Za-z0-9]+$ ]] || { echo "serial must be letters and digits" >&2; exit 1; }
     make_leaf gateway-ca "$OUT/gateways/$serial" "$serial" clientAuth ""
+    ;;
+wearable)
+    serial=${2:?usage: $0 wearable <serial>}
+    [[ "$serial" =~ ^[0-9A-Fa-f]{16}$ ]] || { echo "a XIAO serial is 16 hex characters" >&2; exit 1; }
+    serial=${serial^^}
+    make_ca wearable-ca "Sonic Squad Wearable CA"   # for PKIs made before wearables existed
+    make_leaf wearable-ca "$OUT/wearables/$serial" "$serial" clientAuth ""
     ;;
 *)
     sed -n '2,/^set -e/p' "$0" | sed 's/^# \{0,1\}//; /^set -e/d'

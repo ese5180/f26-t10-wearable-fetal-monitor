@@ -13,6 +13,33 @@ config BT_DIS_FW_REV_STR
 
 source "Kconfig.zephyr"
 
+config WEARABLE_SECURE_PAIRING
+	bool "Pair only with gateways that prove a gateway certificate"
+	help
+	  Certificate handshake before pairing (src/secure_pairing.h,
+	  common/sonic_auth): the gateway must hold a gateway-CA certificate,
+	  this XIAO shows its wearable-CA one. Then pairing in LE Secure
+	  Connections OOB mode (level 4); Memfault data, heart rate and the
+	  gateway's clock need that level. Credentials: "auth cred" in the
+	  debug shell. Needs the gateway built with its
+	  overlay-secure-pairing.conf. Enable with overlay-secure-pairing.conf.
+
+if WEARABLE_SECURE_PAIRING
+
+config WEARABLE_CRED_MAX
+	int "Largest credential (PEM bytes)"
+	default 1024
+
+config WEARABLE_SECURE_PAIRING_STACK_SIZE
+	int "Handshake work queue stack size"
+	default 4096
+
+config WEARABLE_SECURE_PAIRING_PRIORITY
+	int "Handshake work queue priority"
+	default 10
+
+endif
+
 # From NCS peripheral_mds: settings storage for Bluetooth bonds
 config SETTINGS
 	default y

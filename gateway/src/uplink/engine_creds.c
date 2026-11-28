@@ -15,13 +15,15 @@ LOG_MODULE_REGISTER(engine_creds, LOG_LEVEL_INF);
 #define UID_BASE       0x534F4E4943000000ULL
 #define UID_BOOT_COUNT (UID_BASE + 0x10)
 
+/* TLS_CREDENTIAL_NONE: kept in RAM only, not given to the TLS store */
 static const enum tls_credential_type tls_type[ENGINE_CRED_COUNT] = {
 	[ENGINE_CRED_CA] = TLS_CREDENTIAL_CA_CERTIFICATE,
 	[ENGINE_CRED_CERT] = TLS_CREDENTIAL_PUBLIC_CERTIFICATE,
 	[ENGINE_CRED_KEY] = TLS_CREDENTIAL_PRIVATE_KEY,
+	[ENGINE_CRED_WEARABLE_CA] = TLS_CREDENTIAL_NONE,
 };
 
-static const char *const names[ENGINE_CRED_COUNT] = {"ca", "cert", "key"};
+static const char *const names[ENGINE_CRED_COUNT] = {"ca", "cert", "key", "wca"};
 
 /* The TLS store keeps pointers into these, so they live forever. +1: PEM
  * credentials are passed to the TLS stack with their terminating NUL.
@@ -40,7 +42,9 @@ const char *engine_cred_name(enum engine_cred which)
 static void unload(enum engine_cred which)
 {
 	if (loaded[which]) {
-		tls_credential_delete(CONFIG_GATEWAY_ENGINE_SEC_TAG, tls_type[which]);
+		if (tls_type[which] != TLS_CREDENTIAL_NONE) {
+			tls_credential_delete(CONFIG_GATEWAY_ENGINE_SEC_TAG, tls_type[which]);
+		}
 		loaded[which] = false;
 	}
 	memset(buf[which], 0, sizeof(buf[which]));
@@ -75,8 +79,10 @@ static void load(enum engine_cred which)
 	buf[which][got] = '\0';
 	len[which] = got;
 
-	err = tls_credential_add(CONFIG_GATEWAY_ENGINE_SEC_TAG, tls_type[which], buf[which],
-				 got + 1);
+	err = tls_type[which] == TLS_CREDENTIAL_NONE
+		      ? 0
+		      : tls_credential_add(CONFIG_GATEWAY_ENGINE_SEC_TAG, tls_type[which], buf[which],
+					   got + 1);
 	if (err) {
 		LOG_ERR("Engine %s: TLS store add failed (%d)", names[which], err);
 		unload(which);
@@ -123,6 +129,15 @@ void engine_creds_init(void)
 bool engine_creds_ready(void)
 {
 	return loaded[ENGINE_CRED_CA] && loaded[ENGINE_CRED_CERT] && loaded[ENGINE_CRED_KEY];
+}
+
+const char *engine_creds_pem(enum engine_cred which, size_t *pem_len)
+{
+	if (which >= ENGINE_CRED_COUNT || !loaded[which]) {
+		return NULL;
+	}
+	*pem_len = len[which] + 1; /* with the NUL */
+	return buf[which];
 }
 
 size_t engine_creds_size(enum engine_cred which)
