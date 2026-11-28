@@ -7,5 +7,5 @@
 /* Latest BME280 temperature in degrees Fahrenheit, sent in tenths (scale 10) */
 MEMFAULT_METRICS_KEY_DEFINE_WITH_SCALE_VALUE(temperature_f, kMemfaultMetricType_Signed, 10)
 
-/* Latest heart rate sent over HRS (simulated for now) */
+/* Latest fetal heart rate reading (src/fhr.c; simulated for now) */
 MEMFAULT_METRICS_KEY_DEFINE(heart_rate_bpm, kMemfaultMetricType_Unsigned)

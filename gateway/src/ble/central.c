@@ -18,14 +18,16 @@
 #include <bluetooth/services/dfu_smp.h>
 #include <bluetooth/services/mds.h>
 
+#include "fhr_wire.h"
 #include "link.h"
+#include "secure_pairing.h"
 #include "../xiao/xiao.h"
 #include "../xiao/xiao_ota.h"
 
 LOG_MODULE_REGISTER(central, LOG_LEVEL_INF);
 
 static const struct bt_uuid_128 mds_uuid = BT_UUID_INIT_128(BT_UUID_MDS_VAL);
-static const struct bt_uuid_16 hrs_uuid = BT_UUID_INIT_16(BT_UUID_HRS_VAL);
+static const struct bt_uuid_128 fhr_uuid = BT_UUID_INIT_128(BT_UUID_SONIC_FHR_VAL);
 static const struct bt_uuid_128 smp_uuid = BT_UUID_INIT_128(BT_UUID_DFU_SMP_SERVICE_VAL);
 
 static struct link links[CONFIG_GATEWAY_MAX_XIAOS];
@@ -157,9 +159,9 @@ static void scan_update(void)
 	}
 }
 
-/* ---- Discovery: MDS → identity → HRS → SMP, one link at a time ---- */
+/* ---- Discovery: MDS → identity → FHR → SMP, one link at a time ---- */
 
-enum disc_stage { DISC_MDS, DISC_HRS, DISC_SMP };
+enum disc_stage { DISC_MDS, DISC_FHR, DISC_SMP };
 
 static struct link *discovering; /* link whose discovery is running */
 static enum disc_stage stage;
@@ -173,7 +175,7 @@ static void discovery_fail(struct link *link, const char *why)
 	discovery_next();
 }
 
-/* ---- Subscriptions: HRS → SMP → MDS, one CCC write at a time ----
+/* ---- Subscriptions: FHR → SMP → MDS, one CCC write at a time ----
  *
  * Each step starts from the previous one's completion callback. ATT request
  * slots (CONFIG_BT_ATT_TX_COUNT) are shared by all connections, and writes
@@ -238,13 +240,13 @@ static void subscribe_smp(struct link *link)
 	}
 }
 
-static void hrs_subscribed(struct link *link, int err)
+static void fhr_subscribed(struct link *link, int err)
 {
 	if (link->step != LINK_SUBSCRIBING) {
 		return;
 	}
 	if (err) {
-		LOG_WRN("%s: heart rate subscribe failed", link->dev->id.serial);
+		LOG_WRN("%s: fetal heart rate subscribe failed", link->dev->id.serial);
 	}
 	subscribe_smp(link);
 }
@@ -257,11 +259,11 @@ static void subscribe_all(struct link *link)
 	discovering = NULL;
 	link->step = LINK_SUBSCRIBING;
 
-	err = hrs_client_subscribe(link, hrs_subscribed);
+	err = fhr_client_subscribe(link, fhr_subscribed);
 	if (err == -ENOENT) {
-		LOG_INF("%s: no heart rate service", link->dev->id.serial);
+		LOG_WRN("%s: no fetal heart rate service (old XIAO firmware?)", link->dev->id.serial);
 	} else if (err) {
-		LOG_WRN("%s: heart rate subscribe failed (%d)", link->dev->id.serial, err);
+		LOG_WRN("%s: fetal heart rate subscribe failed (%d)", link->dev->id.serial, err);
 	}
 	if (err) {
 		subscribe_smp(link);
@@ -280,12 +282,21 @@ static void identity_done(struct link *link, int err)
 		return;
 	}
 
+#if defined(CONFIG_GATEWAY_SECURE_PAIRING)
+	/* The serial the XIAO reports must be the one its certificate names */
+	if (strcmp(link->mds.serial, link->cert_serial) != 0) {
+		LOG_WRN("XIAO reports serial %s, certificate says %s", link->mds.serial,
+			link->cert_serial);
+		discovery_fail(link, "serial doesn't match certificate");
+		return;
+	}
+#endif
 	link->dev = xiao_on_connect(link, link->mds.serial, mds_client_project_key(link));
 	if (link->dev == NULL) {
 		discovery_fail(link, "no room in XIAO registry");
 		return;
 	}
-	discovery_start_stage(link, DISC_HRS);
+	discovery_start_stage(link, DISC_FHR);
 }
 
 static void dm_completed(struct bt_gatt_dm *dm, void *context)
@@ -311,8 +322,8 @@ static void dm_completed(struct bt_gatt_dm *dm, void *context)
 			discovery_fail(link, "MDS read failed");
 		}
 		break;
-	case DISC_HRS:
-		(void)hrs_client_assign(link, dm);
+	case DISC_FHR:
+		(void)fhr_client_assign(link, dm);
 		bt_gatt_dm_data_release(dm);
 		discovery_start_stage(link, DISC_SMP);
 		break;
@@ -336,7 +347,7 @@ static void dm_service_not_found(struct bt_conn *conn, void *context)
 	case DISC_MDS:
 		discovery_fail(link, "no MDS");
 		break;
-	case DISC_HRS:
+	case DISC_FHR:
 		discovery_start_stage(link, DISC_SMP);
 		break;
 	case DISC_SMP:
@@ -366,8 +377,8 @@ static void discovery_start_stage(struct link *link, enum disc_stage next)
 	case DISC_MDS:
 		uuid = &mds_uuid.uuid;
 		break;
-	case DISC_HRS:
-		uuid = &hrs_uuid.uuid;
+	case DISC_FHR:
+		uuid = &fhr_uuid.uuid;
 		break;
 	case DISC_SMP:
 	default:
@@ -391,12 +402,39 @@ static void discovery_next(void)
 	for (size_t i = 0; i < ARRAY_SIZE(links); i++) {
 		if (links[i].step == LINK_WAIT_DISCOVERY) {
 			discovering = &links[i];
+#if defined(CONFIG_GATEWAY_SECURE_PAIRING)
+			/* Certificate handshake, then pairing (secure_pairing.h) */
+			links[i].step = LINK_AUTH;
+			if (secure_pairing_start(links[i].conn)) {
+				discovery_fail(&links[i], "secure pairing failed to start");
+			}
+#else
 			links[i].step = LINK_DISCOVERING;
 			discovery_start_stage(&links[i], DISC_MDS);
+#endif
 			return;
 		}
 	}
 }
+
+#if defined(CONFIG_GATEWAY_SECURE_PAIRING)
+/* Pairing after the certificate handshake finished: discover at level 4. */
+static void auth_paired(struct link *link, bt_security_t level, enum bt_security_err err)
+{
+	if (link != discovering) {
+		return;
+	}
+	if (err || level < BT_SECURITY_L4 ||
+	    !secure_pairing_peer_serial(link->conn, link->cert_serial,
+					sizeof(link->cert_serial))) {
+		discovery_fail(link, err ? bt_security_err_to_str(err) : "pairing below level 4");
+		return;
+	}
+	LOG_INF("Paired with XIAO %s (certificate verified, level 4)", link->cert_serial);
+	link->step = LINK_DISCOVERING;
+	discovery_start_stage(link, DISC_MDS);
+}
+#endif
 
 /* ---- Connection callbacks ---- */
 
@@ -409,6 +447,16 @@ static void mtu_exchanged(struct bt_conn *conn, uint8_t err, struct bt_gatt_exch
 	}
 	link->step = LINK_WAIT_DISCOVERY;
 	discovery_next();
+}
+
+static void start_mtu_exchange(struct link *link)
+{
+	link->step = LINK_MTU;
+	link->mtu_params.func = mtu_exchanged;
+	if (bt_gatt_exchange_mtu(link->conn, &link->mtu_params)) {
+		/* Already exchanged (e.g. by the XIAO) */
+		mtu_exchanged(link->conn, 0, &link->mtu_params);
+	}
 }
 
 static void connected(struct bt_conn *conn, uint8_t conn_err)
@@ -431,11 +479,18 @@ static void connected(struct bt_conn *conn, uint8_t conn_err)
 
 	LOG_INF("Connected: %s", bt_conn_dst_str(conn));
 
+#if defined(CONFIG_GATEWAY_SECURE_PAIRING)
+	/* MTU first (the handshake's messages are long), then the certificate
+	 * handshake and OOB pairing in discovery_next(), one link at a time
+	 */
+	start_mtu_exchange(link);
+#else
 	/* MDS characteristics require an encrypted link (Just Works pairing) */
 	link->step = LINK_SECURING;
 	if (bt_conn_set_security(conn, BT_SECURITY_L2)) {
 		link_drop(link, "pairing failed to start");
 	}
+#endif
 	scan_update();
 }
 
@@ -443,6 +498,11 @@ static void security_changed(struct bt_conn *conn, bt_security_t level, enum bt_
 {
 	struct link *link = link_by_conn(conn);
 
+#if defined(CONFIG_GATEWAY_SECURE_PAIRING)
+	if (link != NULL && link->step == LINK_AUTH) {
+		auth_paired(link, level, err);
+	}
+#else
 	if (link == NULL || link->step != LINK_SECURING) {
 		return;
 	}
@@ -450,13 +510,8 @@ static void security_changed(struct bt_conn *conn, bt_security_t level, enum bt_
 		link_drop(link, bt_security_err_to_str(err));
 		return;
 	}
-
-	link->step = LINK_MTU;
-	link->mtu_params.func = mtu_exchanged;
-	if (bt_gatt_exchange_mtu(conn, &link->mtu_params)) {
-		/* Already exchanged (e.g. by the XIAO) */
-		mtu_exchanged(conn, 0, &link->mtu_params);
-	}
+	start_mtu_exchange(link);
+#endif
 }
 
 static void disconnected(struct bt_conn *conn, uint8_t reason)
@@ -475,6 +530,9 @@ static void disconnected(struct bt_conn *conn, uint8_t reason)
 		xiao_ota_device_lost(link->dev);
 	}
 	smp_bt_client_link_lost(link);
+#if defined(CONFIG_GATEWAY_SECURE_PAIRING)
+	secure_pairing_lost(conn);
+#endif
 
 	if (discovering == link) {
 		discovering = NULL;
@@ -495,6 +553,9 @@ BT_CONN_CB_DEFINE(central_callbacks) = {
 
 int central_start(void)
 {
+#if defined(CONFIG_GATEWAY_SECURE_PAIRING)
+	secure_pairing_init();
+#endif
 	scan_update();
 	return scanning ? 0 : -EIO;
 }

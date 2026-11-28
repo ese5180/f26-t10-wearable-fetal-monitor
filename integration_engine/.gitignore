@@ -1,0 +1,7 @@
+.venv/
+.env
+*.db
+*.db-shm
+*.db-wal
+*.key
+.pytest_cache/

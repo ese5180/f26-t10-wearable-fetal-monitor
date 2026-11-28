@@ -22,6 +22,7 @@
 
 #include "../uplink/mflt_identity.h"
 #include "../uplink/relay.h"
+#include "../uplink/vitals.h"
 #include "xiao_ota.h"
 
 struct link;
@@ -37,6 +38,8 @@ struct xiao {
 	atomic_t pins;
 
 	struct relay_queue relay;
+	/* Fetal heart rate not yet sent to the integration engine */
+	struct vitals_queue vitals;
 	/* Pushes the desired MDS stream state (relay.paused, OTA) to the XIAO;
 	 * delayable so a failed write can be retried
 	 */

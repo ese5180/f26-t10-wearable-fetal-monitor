@@ -14,6 +14,16 @@ project(gateway)
 FILE(GLOB_RECURSE app_sources src/*.c)
 target_sources(app PRIVATE ${app_sources})
 
+# Fetal heart rate wire format shared with the XIAO (src/ble/fhr_client.c)
+target_sources(app PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../common/fhr_wire/fhr_wire.c)
+target_include_directories(app PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../common/fhr_wire)
+
+# Certificate handshake shared with the XIAO (src/ble/secure_pairing.c)
+if(CONFIG_GATEWAY_SECURE_PAIRING)
+  target_sources(app PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../common/sonic_auth/sonic_auth.c)
+  target_include_directories(app PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../common/sonic_auth)
+endif()
+
 # smp_rx_req() for the SMP-over-GATT client transport (src/ble/smp_bt_client.c)
 target_include_directories(app PRIVATE ${ZEPHYR_BASE}/subsys/mgmt/mcumgr/transport/include)
 # MCUboot image header definitions, used by the MCUmgr image client headers

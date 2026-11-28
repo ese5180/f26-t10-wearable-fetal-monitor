@@ -98,4 +98,101 @@ config GATEWAY_XIAO_OTA_RETRY_SECS
 	int "Seconds to wait before retrying an update that was interrupted"
 	default 300
 
+config GATEWAY_SECURE_PAIRING
+	bool "Pair only with XIAOs that prove a wearable certificate"
+	help
+	  Before pairing, run a certificate handshake with each XIAO
+	  (src/ble/secure_pairing.h, common/sonic_auth): the XIAO must hold a
+	  certificate from the wearable CA ("engine cred wca"), the gateway
+	  shows its own (from the gateway CA). The handshake hands both sides
+	  Bluetooth OOB data, so pairing is authenticated (security level 4)
+	  and safe from an attacker in the middle. Needs the XIAO built with
+	  its overlay-secure-pairing.conf. Enable with overlay-secure-pairing.conf.
+
+if GATEWAY_SECURE_PAIRING
+
+config GATEWAY_SECURE_PAIRING_TIMEOUT_SECS
+	int "Seconds a XIAO gets to finish the handshake and pairing"
+	default 20
+
+endif
+
+menu "Integration engine (fetal heart rate)"
+
+config GATEWAY_ENGINE_HOST
+	string "Integration engine host (IP address or DNS name)"
+	default ""
+	help
+	  Where the gateway posts measurement batches (contract/README.md),
+	  over HTTPS with mutual TLS. Must be a name in the engine's
+	  certificate (pki/make-certs.sh ENGINE_SANS). Empty: nothing is sent,
+	  readings are still collected. Set it in private.conf.
+
+config GATEWAY_ENGINE_PORT
+	int "Integration engine port"
+	default 8443
+
+config GATEWAY_ENGINE_PATH
+	string "Integration engine ingest path"
+	default "/v1/ingest"
+
+config GATEWAY_ENGINE_WEARABLES_PATH
+	string "Integration engine path for wearable certificates"
+	default "/v1/wearables"
+	help
+	  Where each XIAO's certificate (from its secure pairing handshake)
+	  is posted, so the engine can check the XIAO's signed readings.
+
+config GATEWAY_ENGINE_SEC_TAG
+	int "TLS security tag for the engine credentials"
+	default 4242
+	help
+	  The server CA, the gateway's certificate and its private key are
+	  loaded from TF-M Protected Storage into the TLS credential store
+	  under this tag at boot (src/uplink/engine_creds.c). Must not clash
+	  with Memfault's tags.
+
+config GATEWAY_ENGINE_CRED_MAX
+	int "Largest credential (PEM bytes)"
+	default 1024
+	help
+	  An ECDSA P-256 certificate from pki/make-certs.sh is about 700
+	  bytes of PEM, its key about 250. Three RAM buffers this size hold
+	  the loaded credentials (the TLS stack reads them from there).
+
+config GATEWAY_VITALS_PERIOD_SECS
+	int "Seconds between batches to the engine"
+	default 10
+	help
+	  How live the trace in OpenEMR is: each batch is forwarded as soon
+	  as it arrives. Each batch is one HTTPS request (a TLS handshake).
+
+config GATEWAY_VITALS_CATCHUP_MS
+	int "Milliseconds between batches while a XIAO catches up"
+	default 1000
+	help
+	  After a disconnection, a XIAO sends its buffered readings one
+	  window (20 readings) at a time, each after the previous one is
+	  acknowledged. While it does, the next batch goes after this long
+	  instead of CONFIG_GATEWAY_VITALS_PERIOD_SECS, so a backlog drains
+	  at about 10x real time (limited by the HTTPS request) instead of 2x.
+
+config GATEWAY_VITALS_CATCHUP_AGE_SECS
+	int "Readings older than this mean a XIAO is catching up"
+	default 30
+	help
+	  A batch counts as catch-up if a XIAO filled its whole window, or
+	  (when the gateway has the time) its readings ended this long ago.
+
+config GATEWAY_VITALS_BATCH_SIZE
+	int "Batch buffer (bytes)"
+	default 2048
+	help
+	  One batch is built here and kept unchanged until the engine accepts
+	  it, so a resend has the same batch_id. A backlog is sent in several
+	  batches (each 5 s XIAO batch, with its signature, is about 200
+	  bytes). The contract allows up to 16 KB.
+
+endmenu
+
 endmenu

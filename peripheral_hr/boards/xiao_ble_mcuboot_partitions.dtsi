@@ -13,7 +13,10 @@
  *   0x27000 MCUboot                                48 KB
  *   0x33000 slot0 (running image)                 740 KB
  *   0xec000 storage (settings: bonds)              16 KB  (board default: 32 KB)
- *   0xf0000 Memfault coredump                      16 KB
+ *   0xf0000 Memfault coredump                      12 KB
+ *   0xf3000 hardware unique key                     4 KB  (one flash page;
+ *           MCUboot loads it into the CryptoCell and locks the page,
+ *           mcuboot_huk/load_huk.c)
  *   0xf4000 UF2 bootloader                         48 KB  (board default)
  *
  * Coredumps go to flash because the default RAM (.noinit) storage didn't
@@ -50,7 +53,12 @@
 
 		memfault_coredump_partition: partition@f0000 {
 			label = "memfault_coredump_partition";
-			reg = <0x000f0000 0x00004000>;
+			reg = <0x000f0000 0x00003000>;
+		};
+
+		hw_unique_key_partition: partition@f3000 {
+			label = "hw_unique_key";
+			reg = <0x000f3000 0x00001000>;
 		};
 
 		uf2_partition: partition@f4000 {

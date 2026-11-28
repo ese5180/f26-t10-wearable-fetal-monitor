@@ -16,7 +16,6 @@
 #include <zephyr/bluetooth/uuid.h>
 #include <zephyr/bluetooth/gatt.h>
 #include <zephyr/bluetooth/services/bas.h>
-#include <zephyr/bluetooth/services/hrs.h>
 #include <zephyr/settings/settings.h>
 
 #include <bluetooth/services/mds.h>
@@ -24,15 +23,16 @@
 #include <memfault/metrics/metrics.h>
 
 #include "battery.h"
+#include "fhr.h"
+#include "led_status.h"
+#include "secure_pairing.h"
+#include "wearable_creds.h"
 #include "temperature.h"
 #include "time_client.h"
-
-static bool hrf_ntf_enabled;
 
 static const struct bt_data ad[] = {
 	BT_DATA_BYTES(BT_DATA_FLAGS, (BT_LE_AD_GENERAL | BT_LE_AD_NO_BREDR)),
 	BT_DATA_BYTES(BT_DATA_UUID16_ALL,
-		      BT_UUID_16_ENCODE(BT_UUID_HRS_VAL),
 		      BT_UUID_16_ENCODE(BT_UUID_BAS_VAL),
 		      BT_UUID_16_ENCODE(BT_UUID_DIS_VAL)),
 	/* From NCS peripheral_mds: lets MDS clients (nRF Connect Device Manager) find us */
@@ -76,7 +76,15 @@ static void security_changed(struct bt_conn *conn, bt_security_t level,
 		       bt_security_err_to_str(err));
 	}
 
-	if (level >= BT_SECURITY_L2) {
+#if defined(CONFIG_WEARABLE_SECURE_PAIRING)
+	/* Memfault data and the clock only from a gateway that proved its
+	 * certificate (paired at level 4 after the handshake)
+	 */
+	bool trusted = !err && secure_pairing_trusted(conn);
+#else
+	bool trusted = level >= BT_SECURITY_L2;
+#endif
+	if (trusted) {
 		if (!mds_conn) {
 			mds_conn = conn;
 			/* Gateway's clock, for Memfault event timestamps */
@@ -151,18 +159,6 @@ static const struct bt_mds_cb mds_cb = {
 	.access_enable = mds_access_enable,
 };
 
-static void hrs_ntf_changed(bool enabled)
-{
-	hrf_ntf_enabled = enabled;
-
-	printk("HRS notification status changed: %s\n",
-	       enabled ? "enabled" : "disabled");
-}
-
-static struct bt_hrs_cb hrs_cb = {
-	.ntf_changed = hrs_ntf_changed,
-};
-
 static void auth_cancel(struct bt_conn *conn)
 {
 	printk("Pairing cancelled: %s\n", bt_conn_dst_str(conn));
@@ -170,62 +166,11 @@ static void auth_cancel(struct bt_conn *conn)
 
 static struct bt_conn_auth_cb auth_cb_display = {
 	.cancel = auth_cancel,
+#if defined(CONFIG_WEARABLE_SECURE_PAIRING)
+	/* OOB pairing after the certificate handshake (src/secure_pairing.h) */
+	.oob_data_request = secure_pairing_oob_request,
+#endif
 };
-
-static void hrs_notify(void)
-{
-	static uint8_t heartrate = 90U;
-	int err;
-
-	/* Heartrate measurements simulation */
-	heartrate++;
-	if (heartrate == 160U) {
-		heartrate = 90U;
-	}
-
-	err = MEMFAULT_METRIC_SET_UNSIGNED(heart_rate_bpm, heartrate);
-	if (err) {
-		printk("Failed to set heart_rate_bpm memfault metrics (err %d)\n", err);
-	}
-
-	if (hrf_ntf_enabled) {
-		bt_hrs_notify(heartrate);
-	}
-}
-
-#if defined(CONFIG_GPIO)
-/* The devicetree node identifier for the "led0" alias. */
-#define LED0_NODE DT_ALIAS(led0)
-
-#if DT_NODE_HAS_STATUS_OKAY(LED0_NODE)
-#include <zephyr/drivers/gpio.h>
-#define HAS_LED     1
-static const struct gpio_dt_spec led = GPIO_DT_SPEC_GET(LED0_NODE, gpios);
-static int led_setup(void)
-{
-	int err;
-
-	printk("Checking LED device...");
-	if (!gpio_is_ready_dt(&led)) {
-		printk("failed.\n");
-		return -EIO;
-	}
-	printk("done.\n");
-
-	printk("Configuring GPIO pin...");
-	/* Keep the status LED off, respecting the devicetree polarity. */
-	err = gpio_pin_configure_dt(&led, GPIO_OUTPUT_INACTIVE);
-	if (err) {
-		printk("failed.\n");
-		return -EIO;
-	}
-	printk("done.\n");
-
-	return 0;
-}
-
-#endif /* LED0_NODE */
-#endif /* CONFIG_GPIO */
 
 int main(void)
 {
@@ -238,6 +183,11 @@ int main(void)
 		return 0;
 	}
 
+#if defined(CONFIG_WEARABLE_SECURE_PAIRING)
+	/* Hardware unique key for the credential storage; may restart once */
+	wearable_creds_boot();
+#endif
+
 	err = bt_enable(NULL);
 	if (err) {
 		printk("Bluetooth init failed (err %d)\n", err);
@@ -247,7 +197,6 @@ int main(void)
 	printk("Bluetooth initialized\n");
 
 	bt_conn_auth_cb_register(&auth_cb_display);
-
 	/* From NCS peripheral_mds */
 	err = bt_conn_auth_info_cb_register(&conn_auth_info_callbacks);
 	if (err) {
@@ -263,7 +212,16 @@ int main(void)
 		}
 	}
 
-	bt_hrs_cb_register(&hrs_cb);
+#if defined(CONFIG_WEARABLE_SECURE_PAIRING)
+	/* After settings_load(): the credentials live in the settings partition */
+	secure_pairing_init();
+#endif
+
+	/* Status LED (SRS 03), and fetal heart rate (after the credentials
+	 * load; before advertising, as a gateway may subscribe right away)
+	 */
+	led_status_init();
+	fhr_init();
 
 #if !defined(CONFIG_BT_EXT_ADV)
 	printk("Starting Legacy Advertising (connectable and scannable)\n");
@@ -316,19 +274,10 @@ int main(void)
 
 	printk("Advertising successfully started\n");
 
-#if defined(HAS_LED)
-	err = led_setup();
-	if (err) {
-		return 0;
-	}
-#endif /* HAS_LED */
 
 	/* Implement notification. */
 	while (1) {
 		k_sleep(K_SECONDS(1));
-
-		/* Heartrate measurements simulation */
-		hrs_notify();
 
 		/* Battery level (battery_soc_pct comes from src/battery.c) */
 		battery_poll();

@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "batch_id": "F4CE36A0B1C2-3-128",
+  "gateway": { "serial": "F4CE36A0B1C2", "fw": "0.2.0" },
+  "sent_at": 1795705860000,
+  "devices": [
+    {
+      "serial": "ZXB0F3A91C4D77E2",
+      "fw": "0.3.1",
+      "observations": [
+        {
+          "type": "fetal_heart_rate",
+          "t0": 1795705800000,
+          "dt_ms": 5000,
+          "v": [92, 93, 95, 96, null, 98, 99, 101, 100, 99, 97, 96]
+        },
+        { "type": "ambient_temperature", "t": 1795705830000, "v": 22.4 }
+      ]
+    },
+    {
+      "serial": "ZXB0F3A91C4D8812",
+      "observations": [
+        {
+          "type": "fetal_heart_rate",
+          "t0": 1795705805000,
+          "dt_ms": 5000,
+          "v": [140, 141, 141, 142, 143, 142, 141, 140, 139, 140, 141, 142]
+        }
+      ]
+    }
+  ]
+}

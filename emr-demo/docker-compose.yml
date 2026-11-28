@@ -1,0 +1,51 @@
+services:
+  mysql:
+    image: mariadb:11.4
+    restart: unless-stopped
+    # MariaDB 11 images have no "mysqld"; an option-only command starts the
+    # image's own server (mariadbd) with it
+    command: ["--character-set-server=utf8mb4"]
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+    volumes:
+      - db:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  openemr:
+    image: openemr/openemr:8.5.0
+    restart: unless-stopped
+    ports:
+      - "8300:80"
+      - "9300:443"   # HTTPS, certificate from ../pki (see below)
+    environment:
+      MYSQL_HOST: mysql
+      MYSQL_ROOT_PASS: root
+      MYSQL_USER: openemr
+      MYSQL_PASS: openemr
+      OE_USER: admin
+      OE_PASS: pass
+    volumes:
+      - sites:/var/www/localhost/htdocs/openemr/sites
+      - logs:/var/log
+      # HTTPS certificate for localhost signed by our server CA
+      # (pki/make-certs.sh init), so the integration engine can verify it.
+      # Mounted over the files the image's ssl.sh would otherwise generate;
+      # it then links Apache's webserver.cert.pem/key.pem to them.
+      - ../pki/out/openemr.crt:/etc/ssl/certs/selfsigned.cert.pem:ro,z
+      - ../pki/out/openemr.key:/etc/ssl/private/selfsigned.key.pem:ro,z
+      # Our module: stores fetal heart rate in the Observation form under its
+      # own code instead of as pulse (oe-module-sonic/README.md). Enable it
+      # once in Admin > Modules > Manage Modules.
+      - ./oe-module-sonic:/var/www/localhost/htdocs/openemr/interface/modules/custom_modules/oe-module-sonic:ro,z
+    depends_on:
+      mysql:
+        condition: service_healthy
+
+volumes:
+  db: {}
+  sites: {}
+  logs: {}

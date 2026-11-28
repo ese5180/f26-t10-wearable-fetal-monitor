@@ -33,7 +33,8 @@ void xiao_unlock(void)
 static bool forgettable(const struct xiao *dev)
 {
 	return dev->link == NULL && atomic_get(&dev->pins) == 0 &&
-	       atomic_get((atomic_t *)&dev->relay.queued) == 0 && xiao_ota_can_forget(dev);
+	       atomic_get((atomic_t *)&dev->relay.queued) == 0 &&
+	       !vitals_pending((struct xiao *)dev) && xiao_ota_can_forget(dev);
 }
 
 /* The record this XIAO had before (it is reconnecting), if any. */
@@ -75,6 +76,7 @@ static void init_record(struct xiao *dev, const char *serial, const char *projec
 	strncpy(dev->id.serial, serial, sizeof(dev->id.serial) - 1);
 	strncpy(dev->id.project_key, project_key, sizeof(dev->id.project_key) - 1);
 	relay_queue_init(&dev->relay);
+	vitals_queue_init(&dev->vitals);
 	memset(&dev->ota, 0, sizeof(dev->ota));
 	atomic_set(&dev->pins, 0);
 	dev->in_use = true;

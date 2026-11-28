@@ -1,0 +1,5 @@
+# Built into MCUboot only (sysbuild.cmake: mcuboot_EXTRA_ZEPHYR_MODULES)
+name: sonic_mcuboot_huk
+build:
+  cmake: .
+  kconfig: Kconfig

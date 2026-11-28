@@ -3,7 +3,8 @@
  *
  *   ble/     Bluetooth central and GATT clients (MDS, heart rate, SMP)
  *   xiao/    registry of XIAOs, and XIAO firmware updates
- *   uplink/  the uplink thread: all HTTPS to Memfault, telemetry relay
+ *   uplink/  the uplink thread: all HTTPS to Memfault, telemetry relay,
+ *            fetal heart rate batches to the integration engine
  *   net.c    Wi-Fi;  time_sync.c  SNTP + Current Time Service;
  *   metrics.c  heartbeat metrics
  *
@@ -18,7 +19,9 @@
 #include "ble/central.h"
 #include "net.h"
 #include "time_sync.h"
+#include "uplink/engine_creds.h"
 #include "uplink/uplink.h"
+#include "uplink/vitals.h"
 #include "xiao/xiao.h"
 #include "xiao/xiao_ota.h"
 
@@ -33,10 +36,15 @@ int main(void)
 	// CS: creates the uplink work queue and sets up the hook for Memfault's get_device_info
 	// The hook uses the thread it's called from to determine which device's info to send to Memfault (a XIAO or the gateway)
 	uplink_init();
-	// CS: sets up an array of xiao structs holding the BLE link (the BLE connection with the xiao, the GATT clients so SMP, MDS, and HRS), 
+	// CS: sets up an array of xiao structs holding the BLE link (the BLE connection with the xiao, the GATT clients so SMP, MDS, and fetal heart rate), 
 	// Memfault ID, and OTA
 	// A BLE link represents the active connection whereas the xiao struct contains data that must persist (such as remaining MDS work)
 	xiao_registry_init();
+
+	// Gateway's mutual-TLS credentials for the integration engine, from TF-M
+	// Protected Storage; then the periodic fetal heart rate batches
+	engine_creds_init();
+	vitals_init();
 
 	// CS: initializes the BLE transport for SMP (simple management protocol) and DFU for SMP. SMP is just for DFU.
 	err = xiao_ota_init();

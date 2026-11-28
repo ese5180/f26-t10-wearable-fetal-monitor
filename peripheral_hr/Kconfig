@@ -13,6 +13,56 @@ config BT_DIS_FW_REV_STR
 
 source "Kconfig.zephyr"
 
+config WEARABLE_SECURE_PAIRING
+	bool "Pair only with gateways that prove a gateway certificate"
+	help
+	  Certificate handshake before pairing (src/secure_pairing.h,
+	  common/sonic_auth): the gateway must hold a gateway-CA certificate,
+	  this XIAO shows its wearable-CA one. Then pairing in LE Secure
+	  Connections OOB mode (level 4); Memfault data, heart rate and the
+	  gateway's clock need that level. Credentials: "auth cred" in the
+	  debug shell. Needs the gateway built with its
+	  overlay-secure-pairing.conf. Enable with overlay-secure-pairing.conf.
+
+if WEARABLE_SECURE_PAIRING
+
+config WEARABLE_CRED_MAX
+	int "Largest credential (PEM bytes)"
+	default 1024
+
+config WEARABLE_SECURE_PAIRING_STACK_SIZE
+	int "Handshake work queue stack size"
+	default 4096
+
+config WEARABLE_SECURE_PAIRING_PRIORITY
+	int "Handshake work queue priority"
+	default 10
+
+endif
+
+config WEARABLE_FHR_BUFFER_SECS
+	int "Seconds of fetal heart rate kept until the engine has them"
+	default 10800
+	help
+	  One byte per reading (one per second), in RAM. Readings stay until
+	  the gateway acknowledges that the integration engine accepted them,
+	  so they survive disconnections and roaming (SRS 04/05). When full,
+	  the oldest go first. Lost on a XIAO reset.
+
+config WEARABLE_FHR_STACK_SIZE
+	int "Fetal heart rate thread stack size"
+	default 4096
+	help
+	  Signs each batch (ECDSA) before sending it.
+
+config WEARABLE_FHR_PRIORITY
+	int "Fetal heart rate thread priority"
+	default 10
+
+config WEARABLE_LED_FAILED_SECS
+	int "Seconds the status LED stays off after a failed connection"
+	default 10
+
 # From NCS peripheral_mds: settings storage for Bluetooth bonds
 config SETTINGS
 	default y

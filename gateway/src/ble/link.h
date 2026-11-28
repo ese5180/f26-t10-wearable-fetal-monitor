@@ -10,7 +10,7 @@
 
 #include <zephyr/bluetooth/conn.h>
 
-#include "hrs_client.h"
+#include "fhr_client.h"
 #include "mds_client.h"
 #include "smp_bt_client.h"
 
@@ -22,8 +22,9 @@ enum link_step {
 	LINK_SECURING,     /* pairing (MDS requires an encrypted link) */
 	LINK_MTU,          /* ATT MTU exchange, for 243-byte chunks */
 	LINK_WAIT_DISCOVERY,
-	LINK_DISCOVERING,  /* MDS → identity → HRS → SMP */
-	LINK_SUBSCRIBING,  /* HRS → SMP → MDS, one CCC write at a time */
+	LINK_AUTH,         /* secure pairing: certificate handshake, then pairing */
+	LINK_DISCOVERING,  /* MDS → identity → FHR → SMP */
+	LINK_SUBSCRIBING,  /* FHR → SMP → MDS, one CCC write at a time */
 	LINK_READY,
 };
 
@@ -34,6 +35,10 @@ struct link {
 
 	struct bt_gatt_exchange_params mtu_params;
 	struct mds_client mds;
-	struct hrs_client hrs;
+	struct fhr_client fhr;
 	struct smp_bt_handles smp;
+
+#if defined(CONFIG_GATEWAY_SECURE_PAIRING)
+	char cert_serial[40]; /* CN of the XIAO's wearable certificate */
+#endif
 };
