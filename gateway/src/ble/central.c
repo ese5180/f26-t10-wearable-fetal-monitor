@@ -38,9 +38,10 @@ static bool creating; /* a connection is being created (scanning is stopped) */
 static void scan_update(void);
 static void discovery_next(void);
 
-/* After a failed connection create (e.g. -ENOMEM while a dropped link's
- * connection object is still being freed), pause scanning briefly instead
- * of retrying on every advertisement
+/* After a failed connection create, pause scanning briefly instead of
+ * retrying on every advertisement. (A dropped link's connection object is
+ * freed only after disconnected(), so scanning restarts from recycled(),
+ * not from there; this is the fallback.)
  */
 #define CREATE_RETRY_MS 1000
 static int64_t create_retry_at;
@@ -114,6 +115,23 @@ static bool adv_has_mds_uuid(struct net_buf_simple *ad)
 	return found;
 }
 
+/* -ENOMEM from a create: list the connection objects in use, to see which
+ * one holds the slot (state, and whether a link still owns it)
+ */
+static void log_conn(struct bt_conn *conn, void *data)
+{
+	static const char *const states[] = {"disconnected", "connecting", "connected",
+					     "disconnecting"};
+	struct bt_conn_info info;
+	const char *state = "?";
+
+	if (bt_conn_get_info(conn, &info) == 0 && info.state < ARRAY_SIZE(states)) {
+		state = states[info.state];
+	}
+	LOG_WRN("  conn %s: %s, %s", bt_conn_dst_str(conn), state,
+		link_by_conn(conn) != NULL ? "has a link" : "no link");
+}
+
 static void device_found(const bt_addr_le_t *addr, int8_t rssi, uint8_t type,
 			 struct net_buf_simple *ad)
 {
@@ -145,6 +163,9 @@ static void device_found(const bt_addr_le_t *addr, int8_t rssi, uint8_t type,
 	if (err) {
 		LOG_WRN("Create connection failed (err %d), retrying in %d ms", err,
 			CREATE_RETRY_MS);
+		if (err == -ENOMEM) {
+			bt_conn_foreach(BT_CONN_TYPE_LE, log_conn, NULL);
+		}
 		link->conn = NULL;
 		create_retry_at = k_uptime_get() + CREATE_RETRY_MS;
 		k_work_reschedule(&create_retry_work, K_MSEC(CREATE_RETRY_MS));
@@ -491,7 +512,8 @@ static void connected(struct bt_conn *conn, uint8_t conn_err)
 			bt_hci_err_to_str(conn_err));
 		bt_conn_unref(link->conn);
 		memset(link, 0, sizeof(*link));
-		scan_update();
+		/* recycled() restarts scanning; the retry work is the fallback */
+		k_work_reschedule(&create_retry_work, K_MSEC(CREATE_RETRY_MS));
 		return;
 	}
 
@@ -559,14 +581,28 @@ static void disconnected(struct bt_conn *conn, uint8_t reason)
 	bt_conn_unref(link->conn);
 	memset(link, 0, sizeof(*link));
 
-	scan_update();
+	/* No scan_update() here: the stack still holds this connection object,
+	 * so a XIAO found right away (e.g. one rebooting after an update) would
+	 * fail with -ENOMEM. recycled() restarts scanning once it is freed;
+	 * the retry work only in case that never comes.
+	 */
+	k_work_reschedule(&create_retry_work, K_MSEC(CREATE_RETRY_MS));
 	discovery_next();
+}
+
+/* A connection object went back to the pool: room for another XIAO */
+static void recycled(void)
+{
+	create_retry_at = 0;
+	(void)k_work_cancel_delayable(&create_retry_work);
+	scan_update();
 }
 
 BT_CONN_CB_DEFINE(central_callbacks) = {
 	.connected = connected,
 	.disconnected = disconnected,
 	.security_changed = security_changed,
+	.recycled = recycled,
 };
 
 int central_start(void)
