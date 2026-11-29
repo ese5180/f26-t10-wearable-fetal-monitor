@@ -1,6 +1,7 @@
 /* See fhr.h. */
 
 #include "fhr.h"
+#include "doppler.h"
 
 #include <errno.h>
 #include <string.h>
@@ -125,10 +126,14 @@ BT_GATT_SERVICE_DEFINE(fhr_svc,
 /* Simulated until the ultrasound sensor is connected */
 static uint8_t measure(void)
 {
+#if defined(CONFIG_WEARABLE_DOPPLER)
+	return doppler_measure();
+#else
 	static uint8_t bpm = 90;
 
 	bpm = bpm >= 159 ? 90 : bpm + 1;
 	return bpm;
+#endif
 }
 
 static void sample_fn(struct k_work *work)
@@ -271,6 +276,10 @@ BT_CONN_CB_DEFINE(fhr_conn_callbacks) = {
 void fhr_init(void)
 {
 	const struct k_work_queue_config cfg = {.name = "fhr"};
+#if defined(CONFIG_WEARABLE_DOPPLER)
+	int doppler_err = doppler_init();
+	if (doppler_err) printk("Doppler init failed: %d\n", doppler_err);
+#endif
 
 #if defined(CONFIG_WEARABLE_SECURE_PAIRING)
 	size_t len;

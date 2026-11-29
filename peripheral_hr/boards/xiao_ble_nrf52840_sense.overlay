@@ -10,6 +10,8 @@
 	/* Battery voltage for src/battery.c */
 	zephyr,user {
 		io-channels = <&adc 7>;
+		doppler-wr-gpios = <&gpio0 3 GPIO_ACTIVE_HIGH>; /* XIAO D1 */
+		doppler-data-gpios = <&gpio0 28 GPIO_ACTIVE_HIGH>; /* XIAO D2 */
 	};
 };
 
@@ -56,3 +58,9 @@
 };
 
 #include "xiao_ble_mcuboot_partitions.dtsi"
+
+/* TIMER4 is owned directly by the Doppler hardware-counter diagnostic. */
+&timer4 { status = "disabled"; };
+
+/* SPIS2 is owned directly by the Doppler driver. */
+&spi2 { status = "disabled"; };

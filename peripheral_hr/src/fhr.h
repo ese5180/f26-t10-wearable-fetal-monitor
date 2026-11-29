@@ -5,8 +5,8 @@
  * here and, with secure pairing, signed with this XIAO's wearable key, and
  * freed only when the gateway says the integration engine has them.
  *
- * The reading itself is still simulated (a 90-160 bpm ramp) until the
- * ultrasound sensor is connected.
+ * The default reading is simulated (a 90-159 bpm ramp); enable
+ * CONFIG_WEARABLE_DOPPLER for experimental LCD capture.
  */
 #pragma once
 

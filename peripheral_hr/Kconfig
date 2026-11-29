@@ -72,3 +72,8 @@ config ZMS
 
 config NVS
 	default y if !(SOC_FLASH_NRF_RRAM || SOC_FLASH_NRF_MRAM)
+
+config WEARABLE_DOPPLER
+ bool "Use experimental Doppler LCD capture instead of simulated FHR"
+ depends on GPIO
+ default n
