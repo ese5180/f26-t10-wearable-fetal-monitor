@@ -2,8 +2,9 @@
 
 /**
  * "Fetal Heart Rate" full trace, opened from the dashboard card's "Full trace"
- * button (templates/fhr_card.html.twig): the selected patient's live fetal
- * heart rate, one value a second, from this module's trace table.
+ * button (templates/fhr_card.html.twig) as trace.php?pid=<pid>: that
+ * patient's live fetal heart rate (even after another patient is opened in
+ * the session), one value a second, from this module's trace table.
  * Drawn with dygraphs, the library OpenEMR's own vitals trends use; refreshes
  * every 5 seconds while "Live" is on.
  */
@@ -16,12 +17,14 @@ use OpenEMR\Common\Acl\AccessDeniedHelper;
 use OpenEMR\Common\Acl\AclMain;
 use OpenEMR\Common\Database\QueryUtils;
 use OpenEMR\Core\Header;
+use OpenEMR\Modules\Sonic\PagePatient;
 
 if (!AclMain::aclCheckCore('patients', 'med')) {
     AccessDeniedHelper::denyWithTemplate('ACL check failed for patients/med: Fetal Heart Rate', xl('Fetal Heart Rate'));
 }
 
-$patient = (int) ($pid ?? 0);
+// Without a pid (an old link), the patient open in the session now
+$patient = PagePatient::fromParam($_GET['pid'] ?? (string) ($pid ?? ''));
 $name = '';
 if ($patient > 0) {
     $row = QueryUtils::querySingleRow('SELECT fname, lname FROM patient_data WHERE pid = ?', [$patient]);
@@ -71,7 +74,7 @@ if ($patient > 0) {
 <?php if ($patient > 0) { ?>
 <script>
 (function () {
-    const DATA_URL = 'trace_data.php';
+    const DATA_URL = 'trace_data.php?pid=' + encodeURIComponent(<?php echo js_escape((string) $patient); ?>);
     const POLL_MS = 5000;
     // Between polls only newer points are fetched, but readings a wearable
     // buffered during a gap arrive later for earlier times: re-fetch the
@@ -158,7 +161,7 @@ if ($patient > 0) {
         }
         const from = full || points.length === 0 ? now - windowMin * 60000 : points[points.length - 1][0] + 1;
         try {
-            const r = await fetch(DATA_URL + '?from=' + from, {credentials: 'same-origin'});
+            const r = await fetch(DATA_URL + '&from=' + from, {credentials: 'same-origin'});
             if (!r.ok) { throw new Error('HTTP ' + r.status); }
             const body = await r.json();
             points = full ? body.points : points.concat(body.points);

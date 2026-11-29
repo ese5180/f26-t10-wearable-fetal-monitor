@@ -8,10 +8,12 @@
  # card's "Trend") and "Unlink".
  #
  # Link/unlink: public/assignment.php. Readings: public/trace_data.php.
+ # Every request names this card's patient (data-pid), not the session's,
+ # which changes when another patient is opened in any tab.
  #}
 {% extends "patient/card/card_base.html.twig" %}
 {% block content %}
-<div id="sonic-fhr-card" data-url="{{ dataUrl|attr }}" data-page="{{ pageUrl|attr }}"
+<div id="sonic-fhr-card" data-pid="{{ pid|attr }}" data-url="{{ dataUrl|attr }}" data-page="{{ pageUrl|attr }}"
      data-dygraph="{{ dygraphUrl|attr }}" data-assign="{{ assignUrl|attr }}" data-csrf="{{ csrfToken|attr }}">
 {% if linked %}
     <div class="d-flex align-items-baseline flex-wrap">
@@ -60,7 +62,7 @@
 
     async function assign(fields) {
         errorEl.textContent = '';
-        const body = new URLSearchParams(Object.assign({csrf_token: el.dataset.csrf}, fields));
+        const body = new URLSearchParams(Object.assign({csrf_token: el.dataset.csrf, pid: el.dataset.pid}, fields));
         try {
             if (top.restoreSession) { top.restoreSession(); }
             const r = await fetch(el.dataset.assign, {method: 'POST', body: body, credentials: 'same-origin'});
@@ -72,14 +74,18 @@
         }
     }
 
+    const pidQuery = 'pid=' + encodeURIComponent(el.dataset.pid);
+
     const openBtn = document.getElementById('sonic-fhr-open');
     if (openBtn) {
         openBtn.addEventListener('click', function () {
             if (top.restoreSession) { top.restoreSession(); }
+            const page = el.dataset.page + '?' + pidQuery;
             if (top.navigateTab) {
-                top.navigateTab(el.dataset.page, 'sonicfhr');
+                // One tab per patient, so several traces can be open at once
+                top.navigateTab(page, 'sonicfhr' + el.dataset.pid);
             } else {
-                window.location.href = el.dataset.page;
+                window.location.href = page;
             }
         });
     }
@@ -169,7 +175,7 @@
 
     async function refresh() {
         try {
-            const r = await fetch(el.dataset.url + '?from=' + (Date.now() - WINDOW_MS), {credentials: 'same-origin'});
+            const r = await fetch(el.dataset.url + '?' + pidQuery + '&from=' + (Date.now() - WINDOW_MS), {credentials: 'same-origin'});
             if (!r.ok) { throw new Error('HTTP ' + r.status); }
             const body = await r.json();
             draw(body.points, body.now);

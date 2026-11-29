@@ -8,6 +8,7 @@
 
 #include <errno.h>
 #include <string.h>
+#include <zephyr/kernel.h>
 #include <zephyr/bluetooth/bluetooth.h>
 #include <zephyr/bluetooth/conn.h>
 #include <zephyr/bluetooth/gatt.h>
@@ -36,6 +37,18 @@ static bool creating; /* a connection is being created (scanning is stopped) */
 
 static void scan_update(void);
 static void discovery_next(void);
+
+/* After a failed connection create (e.g. -ENOMEM while a dropped link's
+ * connection object is still being freed), pause scanning briefly instead
+ * of retrying on every advertisement
+ */
+#define CREATE_RETRY_MS 1000
+static int64_t create_retry_at;
+static void create_retry_fn(struct k_work *work)
+{
+	scan_update();
+}
+static K_WORK_DELAYABLE_DEFINE(create_retry_work, create_retry_fn);
 
 /* ---- Links ---- */
 
@@ -130,8 +143,11 @@ static void device_found(const bt_addr_le_t *addr, int8_t rssi, uint8_t type,
 	err = bt_conn_le_create(addr, BT_CONN_LE_CREATE_CONN, BT_LE_CONN_PARAM_DEFAULT,
 				&link->conn);
 	if (err) {
-		LOG_ERR("Create connection failed (err %d)", err);
+		LOG_WRN("Create connection failed (err %d), retrying in %d ms", err,
+			CREATE_RETRY_MS);
 		link->conn = NULL;
+		create_retry_at = k_uptime_get() + CREATE_RETRY_MS;
+		k_work_reschedule(&create_retry_work, K_MSEC(CREATE_RETRY_MS));
 		scan_update();
 		return;
 	}
@@ -140,10 +156,12 @@ static void device_found(const bt_addr_le_t *addr, int8_t rssi, uint8_t type,
 	creating = true;
 }
 
-/* Scan whenever there is room for another XIAO and nothing is connecting. */
+/* Scan whenever there is room for another XIAO, nothing is connecting and
+ * no failed create is waiting to be retried.
+ */
 static void scan_update(void)
 {
-	bool want = !creating && link_alloc() != NULL;
+	bool want = !creating && link_alloc() != NULL && k_uptime_get() >= create_retry_at;
 	int err;
 
 	if (want && !scanning) {

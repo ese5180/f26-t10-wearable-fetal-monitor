@@ -141,11 +141,24 @@ uv run sonic-engine serve --host 0.0.0.0
 ```bash
 pki/make-certs.sh gateway SIMGW0001
 pki/make-certs.sh wearable 5100000000000001
-cd integration_engine && uv run gateway-sim --gateway-serial SIMGW0001 --devices 1 --backfill 10 --count 10
 ```
-Then link `5100000000000001` to a test patient (section 4).
-- **Expect:** the card fills with 10 minutes of data. The engine log shows
-  batches with `0 unverified`.
+Link `5100000000000001` to a test patient (section 4) **first**, then send
+live data:
+```bash
+cd integration_engine && uv run gateway-sim --gateway-serial SIMGW0001 --devices 1 --boot $RANDOM --count 12
+```
+- **Expect:** `accepted` of about 10 per batch, the card showing values within
+  ~20 s, and the engine log showing batches with `0 unverified`.
+- Only readings taken **after** the link reach OpenEMR. Don't use
+  `--backfill` for this check: `--backfill 10 --count 10` sends only data from
+  10 minutes ago, which never shows if the link is newer.
+- Always pass `--boot $RANDOM`. The boot number otherwise comes from `--seed`,
+  so every run reuses the same batch IDs, and the engine ignores them as
+  already seen (`accepted: 0`, all `duplicates`).
+- Engine on another machine: add `--url https://<engine host>:8443/v1/ingest`.
+  The sim doesn't forward the XIAO's certificate like a real gateway, so copy
+  `pki/out/wearables/5100000000000001.crt` (not the key) to that machine's
+  `pki/out/wearables/`.
 
 **Engine on another machine:** copy `server-ca.crt`, `engine.crt/.key`,
 `gateway-ca.crt` and `wearable-ca.crt` there (never the CA keys), and point

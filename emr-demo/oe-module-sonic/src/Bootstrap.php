@@ -104,6 +104,8 @@ class Bootstrap
             'templateFile' => '@' . self::TWIG_NAMESPACE . '/fhr_card.html.twig',
             'templateVariables' => [
                 'auth' => false, // no add/edit buttons in the card header
+                // The card's requests name their patient (src/PagePatient.php)
+                'pid' => $pid,
                 'linked' => $assignment !== null,
                 'serial' => $assignment['serial'] ?? '',
                 'since' => $assignment !== null ? date('Y-m-d H:i', intdiv((int) $assignment['start_ms'], 1000)) : '',

@@ -3,12 +3,13 @@
 /**
  * JSON for the chart page: the current patient's fetal heart rate trace.
  *
- *   GET trace_data.php?from=<unix ms>[&to=<unix ms>]
+ *   GET trace_data.php?pid=<pid>&from=<unix ms>[&to=<unix ms>]
  *   -> {"now": <unix ms>, "points": [[t_ms, bpm], ...]}  oldest first
  *
  * Logged-in OpenEMR users only (this script loads globals.php, which
- * requires a session), with the same ACL as the patient's medical record,
- * and only for the patient selected in that session.
+ * requires a session), with the same ACL as the patient's medical record.
+ * The patient is the request's own pid (src/PagePatient.php), not the
+ * session's, so every open chart keeps showing its own patient.
  */
 
 declare(strict_types=1);
@@ -16,6 +17,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../../../../globals.php';
 
 use OpenEMR\Common\Acl\AclMain;
+use OpenEMR\Modules\Sonic\PagePatient;
 use OpenEMR\Modules\Sonic\TraceTable;
 
 header('Content-Type: application/json');
@@ -31,9 +33,9 @@ function sonic_json_exit(int $status, array $body): void
 if (!AclMain::aclCheckCore('patients', 'med')) {
     sonic_json_exit(403, ['error' => 'not allowed']);
 }
-$patient = (int) ($pid ?? 0);
+$patient = PagePatient::fromParam($_GET['pid'] ?? null);
 if ($patient <= 0) {
-    sonic_json_exit(400, ['error' => 'no patient selected']);
+    sonic_json_exit(400, ['error' => 'pid must be an existing patient']);
 }
 
 $now = (int) floor(microtime(true) * 1000);

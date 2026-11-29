@@ -65,8 +65,12 @@ adds to OpenEMR's scope list (system scopes must be on).
   `SectionEvent` (template `templates/fhr_card.html.twig`, registered as
   `@sonic`).
 - `public/trace.php` (the page) and `public/trace_data.php` (its JSON) load
-  OpenEMR's `globals.php`: logged-in users only, `patients/med` ACL, and only
-  the patient selected in the session.
+  OpenEMR's `globals.php`: logged-in users only, `patients/med` ACL. They,
+  and the card's link/unlink (`public/assignment.php`), take the patient as a
+  `pid` parameter (`src/PagePatient.php`), not the session's patient, which
+  one browser shares across all its tabs: an open chart keeps its patient,
+  and Unlink can't hit whoever was opened since. Several traces can be open
+  at once, e.g. `public/trace.php?pid=1` ... `?pid=4` in separate tabs.
 
 **Security is OpenEMR's, unchanged:** the route keeps its path, so OpenEMR
 still requires `system/Observation.write` (or the user/patient equivalent)
