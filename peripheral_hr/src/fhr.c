@@ -2,6 +2,7 @@
 
 #include "fhr.h"
 #include "doppler.h"
+#include "fhr_sim.h"
 
 #include <errno.h>
 #include <string.h>
@@ -11,8 +12,9 @@
 #include <zephyr/bluetooth/uuid.h>
 #include <zephyr/kernel.h>
 #include <zephyr/sys/clock.h>
+#include <zephyr/logging/log.h>
+#include <zephyr/sys/atomic.h>
 #include <zephyr/sys/printk.h>
-#include <memfault/metrics/metrics.h>
 
 #include "fhr_ledger.h"
 #include "fhr_wire.h"
@@ -34,6 +36,9 @@
 #define BUF_LEN (CAP + FHR_BATCH_LEN)
 #define VALID_AFTER_MS 1672531200000LL /* 2023-01-01: the clock was set */
 #define RETRY_MS 100
+
+/* Per-reading Doppler counters at debug level (overlay-debug.conf) */
+LOG_MODULE_REGISTER(fhr, CONFIG_FHR_LOG_LEVEL);
 
 K_THREAD_STACK_DEFINE(fhr_stack, CONFIG_WEARABLE_FHR_STACK_SIZE);
 static struct k_work_q fhr_q;
@@ -123,25 +128,94 @@ BT_GATT_SERVICE_DEFINE(fhr_svc,
 
 /* ---- Readings (fhr_q) ---- */
 
-/* Simulated until the ultrasound sensor is connected */
+/* Where readings come from: the Doppler, or simulated ("fhr source" in the
+ * shell; CONFIG_WEARABLE_FHR_START_* picks the one at boot)
+ */
+enum source { SOURCE_DOPPLER, SOURCE_SIM };
+static atomic_t source = IS_ENABLED(CONFIG_WEARABLE_FHR_START_SIMULATED) ? SOURCE_SIM
+									 : SOURCE_DOPPLER;
+
+static const char *source_name(int src)
+{
+	return src == SOURCE_SIM ? "simulated" : "Doppler";
+}
+
+/* What the Doppler is giving us, printed when it changes and has held for
+ * SIGNAL_SETTLE readings (so a flickering display doesn't flood the console)
+ */
+enum signal { SIGNAL_UNKNOWN, SIGNAL_DEAD, SIGNAL_NONE, SIGNAL_NO_HR, SIGNAL_HR };
+#define SIGNAL_SETTLE 5
+static atomic_t signal_shown = SIGNAL_UNKNOWN;
+
+static const char *signal_name(int sig)
+{
+	switch (sig) {
+	case SIGNAL_DEAD:
+		return "not capturing (not set up, or stopped after an error: check the D3-D0 jumper)";
+	case SIGNAL_NONE:
+		return "no signal (not connected or switched off)";
+	case SIGNAL_NO_HR:
+		return "connected, no heart rate on its display";
+	case SIGNAL_HR:
+		return "heart rate detected";
+	default:
+		return "unknown yet";
+	}
+}
+
+static void track_signal(enum signal now)
+{
+	static enum signal pending = SIGNAL_UNKNOWN;
+	static int held;
+
+	if (now == (enum signal)atomic_get(&signal_shown)) {
+		pending = now;
+		held = 0;
+		return;
+	}
+	if (now != pending) {
+		pending = now;
+		held = 0;
+	}
+	if (++held >= SIGNAL_SETTLE) {
+		atomic_set(&signal_shown, now);
+		printk("FHR: Doppler %s\n", signal_name(now));
+	}
+}
+
+/* One reading; 0 = no heart rate detected (sent as 0, shown in the live
+ * trace, left out of the engine's summaries)
+ */
 static uint8_t measure(void)
 {
-#if defined(CONFIG_WEARABLE_DOPPLER)
-	return doppler_measure();
-#else
-	static uint8_t bpm = 90;
+	static uint32_t prev_edges;
+	struct doppler_sample d;
 
-	bpm = bpm >= 159 ? 90 : bpm + 1;
-	return bpm;
-#endif
+	if (atomic_get(&source) == SOURCE_SIM) {
+		return fhr_sim_next();
+	}
+	if (doppler_measure(&d) != 0) {
+		track_signal(SIGNAL_DEAD);
+		return 0;
+	}
+	uint32_t delta = d.edges - prev_edges;
+
+	prev_edges = d.edges;
+	LOG_DBG("Doppler: edges=%u delta=%u transfers=%u bytes=%u last_bits=%u last_bytes=%u "
+		"frames=%u errors=%u bpm=%u",
+		d.edges, delta, d.transfers, d.bytes, d.last_bits, d.last_bytes, d.frames,
+		d.errors, d.bpm);
+	track_signal(d.errors ? SIGNAL_DEAD
+		     : d.bpm  ? SIGNAL_HR
+		     : delta  ? SIGNAL_NO_HR
+			      : SIGNAL_NONE);
+	return d.bpm;
 }
 
 static void sample_fn(struct k_work *work)
 {
 	uint8_t bpm = measure();
 	struct timespec ts;
-
-	(void)MEMFAULT_METRIC_SET_UNSIGNED(heart_rate_bpm, bpm);
 
 	k_mutex_lock(&lock, K_FOREVER);
 	if (!have_time && sys_clock_gettime(SYS_CLOCK_REALTIME, &ts) == 0) {
@@ -276,10 +350,13 @@ BT_CONN_CB_DEFINE(fhr_conn_callbacks) = {
 void fhr_init(void)
 {
 	const struct k_work_queue_config cfg = {.name = "fhr"};
-#if defined(CONFIG_WEARABLE_DOPPLER)
-	int doppler_err = doppler_init();
-	if (doppler_err) printk("Doppler init failed: %d\n", doppler_err);
-#endif
+	/* Set up even when starting simulated, so "fhr source doppler" works */
+	int err = doppler_init();
+
+	if (err) {
+		printk("FHR: Doppler capture not available (err %d)\n", err);
+	}
+	printk("FHR: readings from the %s\n", source_name(atomic_get(&source)));
 
 #if defined(CONFIG_WEARABLE_SECURE_PAIRING)
 	size_t len;
@@ -304,7 +381,12 @@ void fhr_init(void)
 static int cmd_fhr(const struct shell *sh, size_t argc, char **argv)
 {
 	struct fhr_stats s;
+	struct doppler_sample d;
 
+	if (argc > 1) {
+		shell_error(sh, "Unknown subcommand %s", argv[1]);
+		return -EINVAL;
+	}
 	fhr_get_stats(&s);
 	shell_print(sh, "Readings taken %u, sent and awaiting acknowledgement %u, dropped %u",
 		    s.produced, s.in_flight, s.dropped);
@@ -312,8 +394,48 @@ static int cmd_fhr(const struct shell *sh, size_t argc, char **argv)
 		    s.waiting, (unsigned)CAP, (unsigned)(CAP / 3600), (unsigned)(CAP % 3600 / 60));
 	shell_print(sh, "Clock %s, signing %s, gateway %s", s.have_time ? "set" : "not set yet",
 		    s.signing ? "on" : "off", fhr_streaming() ? "subscribed" : "none");
+	shell_print(sh, "Source: %s", source_name(atomic_get(&source)));
+	if (doppler_measure(&d) != 0) {
+		shell_print(sh, "Doppler: capture not available");
+		return 0;
+	}
+	shell_print(sh, "Doppler: %s", signal_name(atomic_get(&signal_shown)));
+	shell_print(sh, "  bpm %u, edges %u, transfers %u, bytes %u, frames %u, errors %u", d.bpm,
+		    d.edges, d.transfers, d.bytes, d.frames, d.errors);
 	return 0;
 }
 
-SHELL_CMD_REGISTER(fhr, NULL, "Fetal heart rate buffer status", cmd_fhr);
+static int cmd_source(const struct shell *sh, size_t argc, char **argv)
+{
+	int src;
+
+	if (argc == 1) {
+		shell_print(sh, "%s", source_name(atomic_get(&source)));
+		return 0;
+	}
+	if (strcmp(argv[1], "doppler") == 0) {
+		src = SOURCE_DOPPLER;
+	} else if (strcmp(argv[1], "sim") == 0) {
+		src = SOURCE_SIM;
+	} else {
+		shell_error(sh, "Use: fhr source [doppler|sim]");
+		return -EINVAL;
+	}
+	atomic_set(&source, src);
+	atomic_set(&signal_shown, SIGNAL_UNKNOWN); /* report the Doppler afresh */
+	shell_print(sh, "Readings from the %s (until reboot)", source_name(src));
+	if (src == SOURCE_SIM) {
+		shell_warn(sh, "Simulated readings are signed and sent like real ones: "
+			       "don't use with a XIAO assigned to a real patient");
+	}
+	return 0;
+}
+
+SHELL_STATIC_SUBCMD_SET_CREATE(fhr_cmds,
+	SHELL_CMD_ARG(source, NULL, "Show or set where readings come from: doppler or sim",
+		      cmd_source, 1, 1),
+	SHELL_SUBCMD_SET_END);
+
+SHELL_CMD_REGISTER(fhr, &fhr_cmds, "Fetal heart rate status; \"fhr source\" to switch",
+		   cmd_fhr);
 #endif

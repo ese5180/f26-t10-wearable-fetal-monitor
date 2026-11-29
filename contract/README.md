@@ -116,6 +116,10 @@ slot (sensor lost contact, value out of range); the engine skips it.
 
 The gateway passes the XIAO's batches on unchanged: each fetal heart rate
 series is one XIAO batch of 5 readings, 1 s apart, with its `seq` and `sig`.
+A fetal heart rate of `0` means the XIAO detected no heart rate (Doppler not
+connected, or nothing on its display); it is a value, not `null` (see
+[FHIR mapping](#fhir-mapping-engine--hospital)). Older gateways sent it as
+`null`; the engine accepts both.
 A device usually has two of them per POST.
 
 ### Forward compatibility
@@ -136,7 +140,7 @@ add it to the engine's mapping. The gateway's upload code doesn't change.
 
 | `type` | Unit (UCUM) | Valid range | Source today | FHIR mapping |
 |---|---|---|---|---|
-| `fetal_heart_rate` | `/min` | 50–240 | XIAO's fetal heart rate service (`common/fhr_wire`), **signed** (**simulated** values for now) | `Observation`, category `vital-signs`, LOINC **55283-6** "Fetal Heart rate" (in OpenEMR: Observation form, via `emr-demo/oe-module-sonic`) |
+| `fetal_heart_rate` | `/min` | 0–255 (all the XIAO can send; low values are never dropped) | XIAO's fetal heart rate service (`common/fhr_wire`), **signed**; from the Doppler, or simulated (`peripheral_hr/overlay-fhr-sim.conf`, `fhr source`) | `Observation`, category `vital-signs`, LOINC **55283-6** "Fetal Heart rate" (in OpenEMR: Observation form, via `emr-demo/oe-module-sonic`) |
 | `heart_rate` | `/min` | 20–300 | None (reserved for maternal heart rate) | `Observation`, category `vital-signs`, LOINC **8867-4** "Heart rate" |
 | `ambient_temperature` | `Cel` | −20–60 | Planned: XIAO's BME280 over the Environmental Sensing Service | `Observation` on the `Device` (not the patient), category `device`; it's room temperature, not a patient vital |
 | `body_temperature` | `Cel` | 30–45 | None (reserved, in case a skin/body sensor is added) | `Observation`, category `vital-signs`, LOINC **8310-5** "Body temperature" |
@@ -155,9 +159,12 @@ mapping itself.
 - **the live trace:** each series as it arrives, unaveraged, as
   `valueSampledData` (`origin` 0 in the type's unit, `period` = `dt_ms`,
   `dimensions` 1, `data` the values separated by spaces with `E` for a slot
-  without one), `effectiveDateTime` = the first value's time;
+  without one), `effectiveDateTime` = the first value's time. A fetal heart
+  rate `0` (none detected) is shown as `0`;
 - **the summary:** one `Observation` per window (default 60 s) with
   `valueQuantity`, the median of the window's values, at the window's start.
+  Fetal heart rate `0`s are left out of the median, and a window of only `0`s
+  has no summary.
   EHRs store each reading as a chart row, and one every second would bury the
   clinician.
 
@@ -240,7 +247,7 @@ drops a signed-type series without a valid signature and counts it in
   | 8 | `t0` (signed) |
   | 2 | `dt_ms` |
   | 1 | number of values, 1–5 |
-  | 1 each | the values as whole bpm, `null` = 0 |
+  | 1 each | the values as whole bpm (`null` from an older gateway = 0) |
 
   The engine rebuilds these bytes from the JSON. `common/fhr_wire` (C) and
   `integration_engine/src/sonic_engine/signing.py` (Python) are tested

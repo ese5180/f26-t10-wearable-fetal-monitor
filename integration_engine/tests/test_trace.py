@@ -120,3 +120,31 @@ def test_newest_trace_forwarded_first(app, hospital, settings):
     store.ingest("b-1-1", "gw", [(DEV, None)], new + old, 2, T0)
     store.make_traces(60)
     assert store.due_traces(T0 + 700_000, limit=1)[0].t0_ms == T0 + 600_000
+
+
+def test_zero_shown_in_trace_but_not_in_summary(client, app, hospital, settings, batch):
+    """0 = no fetal heart rate detected: in the live trace as 0, left out of
+    the minute's median. Low (bradycardic) values are kept in both."""
+    app.state.store.assign(DEV, "patient-a", 0)
+    client.post("/v1/ingest", json=batch_1s(batch, [0, 0, 40, 42, 0, 44, 0, 0, 0, 46]))
+    f = fw(app, hospital, settings, T0 + 60_000 + 90_000)
+    f.tick()
+    assert hospital.traces[0].values == (0, 0, 40, 42, 0, 44, 0, 0, 0, 46)
+    assert fhir.trace_observation(hospital.traces[0], "p")["valueSampledData"]["data"].startswith("0 0 40")
+    [r] = hospital.sent
+    assert (r.value, r.samples) == (43, 4)  # median of 40 42 44 46
+
+
+def test_window_of_only_zeros_makes_no_reading(client, app, hospital, settings, batch):
+    app.state.store.assign(DEV, "patient-a", 0)
+    client.post("/v1/ingest", json=batch_1s(batch, [0] * 10))
+    f = fw(app, hospital, settings, T0 + 60_000 + 90_000)
+    result = f.tick()
+    assert result["closed"] == 0
+    assert hospital.traces[0].values == (0,) * 10
+    assert hospital.sent == []
+    # A non-zero value arriving late for that minute still makes its reading
+    client.post("/v1/ingest", json=batch_1s(batch, [141], t0=T0 + 30_000, batch_id="F4CE36A0B1C2-3-201"))
+    f.tick()
+    [r] = hospital.sent
+    assert (r.t_ms, r.value, r.samples) == (T0, 141, 1)

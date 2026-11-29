@@ -61,7 +61,7 @@ def main() -> int:
 
     one = json.loads(lines[0])
     first = one["devices"][0]["observations"][0]
-    check("nulls_for_missing_readings", first["v"] == [140, 141, None, 143, 255])
+    check("zero_sent_as_zero", first["v"] == [140, 141, 0, 143, 255])
     check("seq_and_xiao_time", first["seq"] == 0 and first["t0"] == 1795705800000 and first["dt_ms"] == 1000)
     sig = base64.b64decode(first["sig"])
     check("signature_base64", sig == bytes((i * 37 + 1) & 0xFF for i in range(71)), first["sig"])

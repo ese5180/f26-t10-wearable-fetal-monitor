@@ -38,6 +38,8 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
+from .registry import TYPES
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS batches (
     batch_id       TEXT PRIMARY KEY,
@@ -293,7 +295,9 @@ class Store:
         """Turn samples whose window has ended (plus grace) into readings.
 
         A sample arriving after its window's reading was made is attached to
-        that reading without changing it.
+        that reading without changing it. For a type whose 0 means "nothing
+        detected" (MeasurementType.zero_not_summarized) the 0s are left out of
+        the median, and a window of only 0s makes no reading.
         """
         with self._tx() as c:
             rows = c.execute(
@@ -308,6 +312,18 @@ class Store:
             made = 0
             for (serial, type_name, start), group in groups.items():
                 key = f"{serial}/{type_name}/{start}"
+                mtype = TYPES.get(type_name)
+                summarized = group
+                if mtype is not None and mtype.zero_not_summarized:
+                    summarized = [r for r in group if r["value"] != 0]
+                if not summarized:
+                    # Nothing detected all window: no reading, but the samples
+                    # are done (a later non-zero sample still makes one)
+                    c.executemany(
+                        "UPDATE samples SET reading_key = ? WHERE key = ?",
+                        [(key, r["key"]) for r in group],
+                    )
+                    continue
                 patient = self._patient_at(c, serial, start)
                 cur = c.execute(
                     "INSERT OR IGNORE INTO readings"
@@ -318,8 +334,8 @@ class Store:
                         serial,
                         type_name,
                         start,
-                        statistics.median(r["value"] for r in group),
-                        len(group),
+                        statistics.median(r["value"] for r in summarized),
+                        len(summarized),
                         patient,
                         "pending" if patient else "held",
                     ),

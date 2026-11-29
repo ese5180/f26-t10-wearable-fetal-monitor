@@ -145,11 +145,7 @@ void vj_fhr_batch(struct vj *w, const char *type, const struct fhr_batch *b)
 		if (i > 0) {
 			puts_(w, ",");
 		}
-		if (b->v[i] == 0) {
-			puts_(w, "null");
-		} else {
-			put_i64(w, b->v[i]);
-		}
+		put_i64(w, b->v[i]); /* 0 = no heart rate detected, sent as 0 */
 	}
 	puts_(w, "]");
 	if (b->sig_len > 0) {

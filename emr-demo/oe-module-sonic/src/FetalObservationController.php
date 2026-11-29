@@ -44,10 +44,11 @@ class FetalObservationController
 {
     /**
      * LOINC codes this module stores: label shown in the chart, UCUM unit,
-     * accepted range.
+     * accepted range. Fetal heart rate starts at 0: in the live trace 0 means
+     * the wearable detected no heart rate, and low readings are never dropped.
      */
     public const CODES = [
-        '55283-6' => ['description' => 'Fetal Heart rate', 'unit' => '/min', 'min' => 30.0, 'max' => 300.0],
+        '55283-6' => ['description' => 'Fetal Heart rate', 'unit' => '/min', 'min' => 0.0, 'max' => 300.0],
     ];
 
     private const UNIT_ALIASES = ['1/min' => '/min', 'bpm' => '/min', 'beats/min' => '/min', '{beats}/min' => '/min'];

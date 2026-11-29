@@ -53,9 +53,9 @@ class SimXiao:
     accel_until: float = 0.0
     phase: float = field(default_factory=lambda: random.uniform(0, 2 * math.pi))
 
-    def fhr(self, t: float) -> int | None:
+    def fhr(self, t: float) -> int:
         if self.rng.random() < 0.02:
-            return None  # lost contact for this slot
+            return 0  # no heart rate detected for this slot (as the XIAO sends it)
         if t >= self.accel_until and self.rng.random() < 0.01:
             self.accel_until = t + self.rng.uniform(15, 40)  # acceleration
         accel = 18 if t < self.accel_until else 0
@@ -81,7 +81,7 @@ class SimXiao:
             t0 = int(start * 1000) + i * dt_ms
             values = [self.fhr(start + (i + j) * dt) for j in range(min(BATCH_MAX, n - i))]
             obs = {"type": "fetal_heart_rate", "seq": (t0 // dt_ms) % 2**32, "t0": t0,
-                   "dt_ms": dt_ms, "v": [None if v is None else max(1, min(255, v)) for v in values]}
+                   "dt_ms": dt_ms, "v": [max(0, min(255, v)) for v in values]}
             if self.key() is not None:
                 der = self.key().sign(LABEL + signed_body(obs), ec.ECDSA(hashes.SHA256()))
                 obs["sig"] = base64.b64encode(der).decode()

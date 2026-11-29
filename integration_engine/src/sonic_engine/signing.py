@@ -42,11 +42,11 @@ def signed_body(obs: dict) -> bytes | None:
     raw = []
     for v in values:
         if v is None:
-            raw.append(0)  # "no reading" is 0 on the wire
-        elif isinstance(v, int) and not isinstance(v, bool) and 1 <= v <= 255:
+            raw.append(0)  # older gateways send the XIAO's 0 ("no reading") as null
+        elif isinstance(v, int) and not isinstance(v, bool) and 0 <= v <= 255:
             raw.append(v)
         else:
-            return None  # the XIAO only sends whole bpm 1-255
+            return None  # the XIAO only sends whole bpm 0-255
     return struct.pack("<BIqHB", WIRE_VERSION, seq, t0, dt, len(raw)) + bytes(raw)
 
 

@@ -1,6 +1,14 @@
+/* See doppler.h. */
+
 #include "doppler.h"
 #include "doppler_decode.h"
-#ifdef CONFIG_WEARABLE_DOPPLER
+
+#include <errno.h>
+#include <zephyr/devicetree.h>
+
+/* Pins from the board overlay (zephyr,user doppler-wr-gpios/doppler-data-gpios) */
+#if DT_NODE_HAS_PROP(DT_PATH(zephyr_user), doppler_wr_gpios) && \
+	DT_NODE_HAS_PROP(DT_PATH(zephyr_user), doppler_data_gpios)
 #include <zephyr/drivers/gpio.h>
 #include <zephyr/kernel.h>
 #include <hal/nrf_gpiote.h>
@@ -14,7 +22,6 @@
 static const struct gpio_dt_spec wr = GPIO_DT_SPEC_GET(DT_PATH(zephyr_user), doppler_wr_gpios);
 static const struct gpio_dt_spec data = GPIO_DT_SPEC_GET(DT_PATH(zephyr_user), doppler_data_gpios);
 static bool ready;
-static uint32_t previous;
 static nrfx_gppi_handle_t connection;
 /* D3 (P0.29) drives D0 (P0.02) through an external jumper. */
 #define CS_OUT 29u
@@ -178,20 +185,34 @@ int doppler_init(void)
     return 0;
 }
 
-uint8_t doppler_measure(void)
+int doppler_measure(struct doppler_sample *s)
 {
-    if (!ready) return 0;
+    if (!ready) return -ENODEV;
     /* Capture thread owns CC[0]; use CC[1] here to avoid a race. */
     NRF_TIMER4->TASKS_CAPTURE[1] = 1;
-    uint32_t count = NRF_TIMER4->CC[1];
     uint32_t v=(uint32_t)atomic_get(&latest);
     uint32_t age=(k_uptime_get_32()-(v>>8))&0xffffff;
-    uint8_t bpm=age>1000 ? 0 : (uint8_t)v;
-    printk("DOPPLER SPI: edges=%u delta=%u transfers=%u bytes=%u last_bits=%u last_bytes=%u frames=%u errors=%u BPM=%u\n",
-        count,count-previous,(unsigned)atomic_get(&transfers),(unsigned)atomic_get(&bytes_total),
-        (unsigned)atomic_get(&last_bits),(unsigned)atomic_get(&last_bytes),
-        (unsigned)atomic_get(&frames),(unsigned)atomic_get(&errors),bpm);
-    previous=count;
-    return bpm;
+    s->bpm=age>1000 ? 0 : (uint8_t)v;
+    s->edges=NRF_TIMER4->CC[1];
+    s->transfers=(uint32_t)atomic_get(&transfers);
+    s->bytes=(uint32_t)atomic_get(&bytes_total);
+    s->last_bits=(uint32_t)atomic_get(&last_bits);
+    s->last_bytes=(uint32_t)atomic_get(&last_bytes);
+    s->frames=(uint32_t)atomic_get(&frames);
+    s->errors=(uint32_t)atomic_get(&errors);
+    return 0;
 }
+
+#else /* no Doppler pins on this board */
+
+int doppler_init(void)
+{
+    return -ENOTSUP;
+}
+
+int doppler_measure(struct doppler_sample *s)
+{
+    return -ENODEV;
+}
+
 #endif

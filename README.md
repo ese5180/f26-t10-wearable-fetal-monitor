@@ -382,7 +382,7 @@ Coredumps are saved to the internal flash partition (`CONFIG_MEMFAULT_NCS_INTERN
 
 **Flashing the XIAO:** a build produces `build/merged.uf2` (MCUboot plus the signed application). Double-tap reset to mount the XIAO's UF2 drive and copy `merged.uf2` onto it. The application's own `zephyr.uf2` is no longer generated, because without MCUboot it would not boot.
 
-**Wearable OTA and diagnostics:** the XIAO runs the Memfault SDK (coredumps, metrics including `heart_rate_bpm` and `battery_soc_pct`), the Memfault Diagnostic Service (MDS) and an MCUmgr SMP server for OTA updates, following the NCS `peripheral_mds` and `peripheral_lbs` OTA samples. The gateway uploads its diagnostics and installs releases (hardware version `xiao_ble`, software type `wearable`, version from `peripheral_hr/VERSION`); nRF Connect Device Manager on a phone can do the same when the gateway isn't connected to it. `peripheral_hr/overlay-debug.conf` adds a shell on the USB serial port with `mflt` commands such as `mflt test assert`.
+**Wearable OTA and diagnostics:** the XIAO runs the Memfault SDK (coredumps, metrics including `battery_soc_pct` and `temperature_f`; the fetal heart rate goes only through the gateway and integration engine), the Memfault Diagnostic Service (MDS) and an MCUmgr SMP server for OTA updates, following the NCS `peripheral_mds` and `peripheral_lbs` OTA samples. The gateway uploads its diagnostics and installs releases (hardware version `xiao_ble`, software type `wearable`, version from `peripheral_hr/VERSION`); nRF Connect Device Manager on a phone can do the same when the gateway isn't connected to it. `peripheral_hr/overlay-debug.conf` adds a shell on the USB serial port with `mflt` commands such as `mflt test assert`.
 
 #### Firmware Update Security
 

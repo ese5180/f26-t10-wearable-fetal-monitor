@@ -21,14 +21,19 @@ class MeasurementType:
     # Readings must carry a valid wearable signature (signing.py) when the
     # engine requires signatures (Settings.require_signatures)
     signed: bool = False
+    # 0 means the sensor found nothing (e.g. no fetal heart rate detected):
+    # kept and shown in the live trace, left out of the summary readings
+    zero_not_summarized: bool = False
 
 
 TYPES: dict[str, MeasurementType] = {
     t.name: t
     for t in (
-        # From the XIAO's fetal heart rate service, signed by the XIAO
-        MeasurementType("fetal_heart_rate", "/min", 50, 240, "patient", "55283-6", "Fetal Heart rate",
-                        signed=True),
+        # From the XIAO's fetal heart rate service, signed by the XIAO. Any
+        # value the XIAO can send (whole bpm 0-255) is kept: a real reading is
+        # never dropped for being unusually low or high
+        MeasurementType("fetal_heart_rate", "/min", 0, 255, "patient", "55283-6", "Fetal Heart rate",
+                        signed=True, zero_not_summarized=True),
         MeasurementType("heart_rate", "/min", 20, 300, "patient", "8867-4", "Heart rate"),
         MeasurementType("body_temperature", "Cel", 30, 45, "patient", "8310-5", "Body temperature"),
         MeasurementType("ambient_temperature", "Cel", -20, 60, "device", None, "Ambient temperature"),

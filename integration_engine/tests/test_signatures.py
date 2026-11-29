@@ -21,6 +21,9 @@ T0 = 1795705800000
 def test_body_matches_the_firmware():
     obs = {"seq": 1000, "t0": 1779100000000, "dt_ms": 1000, "v": [150, 151, None, None, 255]}
     assert signed_body(obs).hex() == BODY_HEX
+    # The XIAO's 0 ("no heart rate detected") sent as 0 by current gateways,
+    # as null by older ones: the same signed bytes either way
+    assert signed_body({**obs, "v": [150, 151, 0, 0, 255]}).hex() == BODY_HEX
 
 
 def sign(pki, serial, obs, key_of=None):
