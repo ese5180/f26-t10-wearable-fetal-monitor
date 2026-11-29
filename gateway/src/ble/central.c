@@ -81,10 +81,12 @@ static void link_drop(struct link *link, const char *why)
 
 /* ---- Scanning ---- */
 
-/* Whether a scanned device's advertising data lists the MDS UUID, which is
- * how the gateway recognizes a XIAO. (The gateway itself never advertises.)
+/* Whether a scanned device's advertising data lists our fetal heart rate
+ * service UUID, which is how the gateway recognizes a XIAO of ours (not the
+ * MDS UUID: other teams' peripheral_mds-based devices advertise that too).
+ * (The gateway itself never advertises.)
  */
-static bool adv_has_mds_uuid(struct net_buf_simple *ad)
+static bool adv_has_fhr_uuid(struct net_buf_simple *ad)
 {
 	struct net_buf_simple_state state;
 	bool found = false;
@@ -106,7 +108,7 @@ static bool adv_has_mds_uuid(struct net_buf_simple *ad)
 			struct bt_uuid_128 uuid;
 
 			bt_uuid_create(&uuid.uuid, &data[i], 16);
-			if (bt_uuid_cmp(&uuid.uuid, &mds_uuid.uuid) == 0) {
+			if (bt_uuid_cmp(&uuid.uuid, &fhr_uuid.uuid) == 0) {
 				found = true;
 			}
 		}
@@ -139,7 +141,7 @@ static void device_found(const bt_addr_le_t *addr, int8_t rssi, uint8_t type,
 	struct link *link;
 	int err;
 
-	if (type != BT_GAP_ADV_TYPE_ADV_IND || creating || !adv_has_mds_uuid(ad)) {
+	if (type != BT_GAP_ADV_TYPE_ADV_IND || creating || !adv_has_fhr_uuid(ad)) {
 		return;
 	}
 
