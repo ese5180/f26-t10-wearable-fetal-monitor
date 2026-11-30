@@ -1,3 +1,6 @@
 {
-    "terminal.integrated.stickyScroll.enabled": false
+    "terminal.integrated.stickyScroll.enabled": false,
+    "markdown.copyFiles.destination": {
+        "**/*.md": "${documentWorkspaceFolder}/readme_images/"
+    }
 }
