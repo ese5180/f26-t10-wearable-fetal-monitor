@@ -37,10 +37,15 @@
  *   5   i64   t0: time of the first reading, Unix ms (UTC), XIAO clock
  *   13  u16   dt_ms between readings (1000)
  *   15  u8    n readings (1..FHR_BATCH_LEN)
- *   16  u8[n] bpm, 0 = no reading
+ *   16  u8    flags: FHR_FLAG_SIMULATED (readings made up, not measured)
+ *   17  u8[n] bpm, 0 = no heart rate detected
  *   ..  u8    signature length (0: unsigned)
  *   ..  sig   ECDSA P-256 / SHA-256, DER, over FHR_SIGN_LABEL followed by
- *             bytes 0 .. 16+n (the "body"), with the XIAO's wearable key
+ *             bytes 0 .. 17+n (the "body"), with the XIAO's wearable key
+ *
+ * The flags are signed, so a simulated batch can't be passed off as measured
+ * on the way to the engine. Only this version is accepted (version 1, before
+ * the flags byte, is not).
  *
  * The engine checks the signature against the XIAO's certificate
  * (contract/README.md), so it doesn't need to trust the gateway (SEC 04).
@@ -51,12 +56,13 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define FHR_WIRE_VERSION 1
+#define FHR_WIRE_VERSION 2
+#define FHR_FLAG_SIMULATED 0x01
 #define FHR_BATCH_LEN    5
 #define FHR_DT_MS        1000
 #define FHR_WINDOW       20 /* readings in flight past the last acknowledgement */
 #define FHR_SIG_MAX      72
-#define FHR_BODY_MAX     (16 + FHR_BATCH_LEN)
+#define FHR_BODY_MAX     (17 + FHR_BATCH_LEN)
 #define FHR_MSG_MAX      (FHR_BODY_MAX + 1 + FHR_SIG_MAX)
 #define FHR_SIGN_LABEL   "SonicFHR1"
 
@@ -79,6 +85,7 @@ struct fhr_range {
 };
 
 struct fhr_batch {
+	uint8_t flags; /* FHR_FLAG_* */
 	uint32_t seq;
 	int64_t t0_ms;
 	uint16_t dt_ms;

@@ -13,17 +13,31 @@ from sonic_engine.app import create_app
 from sonic_engine.signing import LABEL, signed_body
 
 # Same bytes as common/fhr_wire/test/host_test.c builds in C
-BODY_HEX = "01e8030000009f9f3a9e010000e8030596970000ff"
+BODY_HEX = "02e8030000009f9f3a9e010000e803050196970000ff"
 
 T0 = 1795705800000
 
 
 def test_body_matches_the_firmware():
-    obs = {"seq": 1000, "t0": 1779100000000, "dt_ms": 1000, "v": [150, 151, None, None, 255]}
+    obs = {"seq": 1000, "t0": 1779100000000, "dt_ms": 1000, "v": [150, 151, 0, 0, 255],
+           "simulated": True}
     assert signed_body(obs).hex() == BODY_HEX
-    # The XIAO's 0 ("no heart rate detected") sent as 0 by current gateways,
-    # as null by older ones: the same signed bytes either way
-    assert signed_body({**obs, "v": [150, 151, 0, 0, 255]}).hex() == BODY_HEX
+    # The flags byte is signed: the same readings as measured are other bytes
+    assert signed_body({**obs, "simulated": False}).hex() == BODY_HEX[:32] + "00" + BODY_HEX[34:]
+
+
+def test_not_a_xiao_batch():
+    obs = {"seq": 1000, "t0": 1779100000000, "dt_ms": 1000, "v": [150, 151, 0, 0, 255],
+           "simulated": False}
+    assert signed_body({k: v for k, v in obs.items() if k != "simulated"}) is None
+    assert signed_body({**obs, "v": [150, None, 0, 0, 255]}) is None
+
+
+def test_simulated_flag_cannot_be_changed(client, pki):
+    obs = sign(pki, WEARABLE, fhr(0, [140, 141, 142, 143, 142], simulated=True))
+    r = client.post("/v1/ingest", json=batch([{**obs, "simulated": False}]))
+    assert r.json()["accepted"] == 0
+    assert r.json()["unverified"] == 5
 
 
 def sign(pki, serial, obs, key_of=None):
@@ -34,9 +48,9 @@ def sign(pki, serial, obs, key_of=None):
     return {**obs, "sig": base64.b64encode(der).decode()}
 
 
-def fhr(seq, values):
+def fhr(seq, values, simulated=False):
     return {"type": "fetal_heart_rate", "seq": seq, "t0": T0 + seq * 1000, "dt_ms": 1000,
-            "v": values}
+            "v": values, "simulated": simulated}
 
 
 def batch(observations, serial=WEARABLE, batch_seq=1):
@@ -62,11 +76,11 @@ def client(settings, hospital, pki):
 
 
 def test_signed_readings_accepted(client, pki):
-    obs = [sign(pki, WEARABLE, fhr(0, [140, 141, None, 143, 142])),
+    obs = [sign(pki, WEARABLE, fhr(0, [140, 141, 0, 143, 142])),
            sign(pki, WEARABLE, fhr(5, [141, 140, 139, 140, 141]))]
     r = client.post("/v1/ingest", json=batch(obs))
     assert r.status_code == 202
-    assert r.json()["accepted"] == 9
+    assert r.json()["accepted"] == 10  # 0 (no heart rate detected) is a value
     assert r.json()["unverified"] == 0
 
 

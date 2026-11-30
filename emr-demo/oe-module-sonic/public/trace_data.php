@@ -4,7 +4,7 @@
  * JSON for the chart page: the current patient's fetal heart rate trace.
  *
  *   GET trace_data.php?pid=<pid>&from=<unix ms>[&to=<unix ms>]
- *   -> {"now": <unix ms>, "points": [[t_ms, bpm], ...]}  oldest first
+ *   -> {"now": <unix ms>, "points": [[t_ms, bpm, simulated 0/1], ...]}  oldest first
  *
  * Logged-in OpenEMR users only (this script loads globals.php, which
  * requires a session), with the same ACL as the patient's medical record.

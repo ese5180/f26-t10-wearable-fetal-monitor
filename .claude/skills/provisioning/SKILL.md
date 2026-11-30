@@ -249,7 +249,18 @@ This sends gca (gateway CA), cert and key into the XIAO's trusted storage.
 - **Expect:** gca, cert and key stored. Being readable after a reset proves the
   hardware key is loaded. `fhr` should show "signing on".
 
-**3.7** Suggest labelling the XIAO with its serial for the nurse.
+**3.7 Heart rate source.** Ask whether this XIAO has a Doppler attached.
+- **Doppler attached:** nothing to do (the Doppler is the default), or
+  `fhr source doppler` to pin it.
+- **Demo XIAO, no Doppler:** run `fhr source sim`. It is saved in the settings
+  partition, so resets and firmware updates (FOTA, Bluetooth, UF2) keep it.
+  `fhr source default` goes back to the firmware's default.
+- **Ask for:** the output of `fhr`.
+- **Expect:** `Source: simulated (saved setting)` or `Source: Doppler (...)`.
+  Simulated readings reach OpenEMR labelled as simulated (dashed orange line,
+  SIMULATED badge, "Fetal Heart rate (simulated)" rows).
+
+**3.8** Suggest labelling the XIAO with its serial for the nurse.
 
 Nothing to do on the engine: the gateway forwards the XIAO's certificate on
 its first pairing (`POST /v1/wearables`). Later firmware updates go through the

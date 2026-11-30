@@ -21,6 +21,8 @@ static uint64_t get_le(const uint8_t *p, int bytes)
 	return v;
 }
 
+#define HDR 17 /* bytes before the readings */
+
 size_t fhr_wire_body(const struct fhr_batch *b, uint8_t *out)
 {
 	out[0] = FHR_WIRE_VERSION;
@@ -28,8 +30,9 @@ size_t fhr_wire_body(const struct fhr_batch *b, uint8_t *out)
 	put_le(out + 5, (uint64_t)b->t0_ms, 8);
 	put_le(out + 13, b->dt_ms, 2);
 	out[15] = b->n;
-	memcpy(out + 16, b->v, b->n);
-	return 16 + (size_t)b->n;
+	out[16] = b->flags;
+	memcpy(out + HDR, b->v, b->n);
+	return HDR + (size_t)b->n;
 }
 
 size_t fhr_wire_encode(const struct fhr_batch *b, uint8_t *out)
@@ -46,7 +49,7 @@ size_t fhr_wire_encode(const struct fhr_batch *b, uint8_t *out)
 
 bool fhr_wire_decode(const uint8_t *in, size_t len, struct fhr_batch *b)
 {
-	if (len < 17 || in[0] != FHR_WIRE_VERSION) {
+	if (len < HDR + 1 || in[0] != FHR_WIRE_VERSION) {
 		return false;
 	}
 	memset(b, 0, sizeof(*b));
@@ -54,15 +57,16 @@ bool fhr_wire_decode(const uint8_t *in, size_t len, struct fhr_batch *b)
 	b->t0_ms = (int64_t)get_le(in + 5, 8);
 	b->dt_ms = (uint16_t)get_le(in + 13, 2);
 	b->n = in[15];
-	if (b->n == 0 || b->n > FHR_BATCH_LEN || len < 17 + (size_t)b->n) {
+	b->flags = in[16];
+	if (b->n == 0 || b->n > FHR_BATCH_LEN || len < HDR + 1 + (size_t)b->n) {
 		return false;
 	}
-	memcpy(b->v, in + 16, b->n);
-	b->sig_len = in[16 + b->n];
-	if (b->sig_len > FHR_SIG_MAX || len != 17 + (size_t)b->n + b->sig_len) {
+	memcpy(b->v, in + HDR, b->n);
+	b->sig_len = in[HDR + b->n];
+	if (b->sig_len > FHR_SIG_MAX || len != HDR + 1 + (size_t)b->n + b->sig_len) {
 		return false;
 	}
-	memcpy(b->sig, in + 17 + b->n, b->sig_len);
+	memcpy(b->sig, in + HDR + 1 + b->n, b->sig_len);
 	return true;
 }
 

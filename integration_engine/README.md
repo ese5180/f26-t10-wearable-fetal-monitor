@@ -223,11 +223,12 @@ Wi-Fi MAC) is the certificate's CN.
 ### gateway-sim
 
 Behaves like the gateway: one batch per `--period` (60 s), each XIAO's fetal
-heart rate every `--dt` (5 s) with occasional gaps, an ambient temperature,
+heart rate every `--dt` (5 s) with occasional 0s (no heart rate detected), an ambient temperature,
 batch ids `<gateway>-<boot>-<seq>`, in-order resends with backoff while the
 engine is down, over mutual TLS with `pki/out/gateways/<serial>.crt`.
 `uv run gateway-sim --help` for options: `--devices`, `--backfill`, `--count`,
 `--duplicate` (send every batch twice), `--invalid` (expect 422),
+`--simulated` (flag the heart rate as simulated, as a XIAO set to `fhr source sim`),
 `--gateway-serial` (needs its certificate).
 
 ### Settings

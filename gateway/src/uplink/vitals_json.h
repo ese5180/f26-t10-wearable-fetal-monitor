@@ -36,7 +36,8 @@ void vj_device_begin(struct vj *w, const char *serial, const char *fw);
 
 /*
  * One XIAO batch as a series observation with its seq and signature
- * (contract/README.md). v[i] == 0 (no heart rate detected) is written as 0.
+ * (contract/README.md). v[i] == 0 (no heart rate detected) is written as 0;
+ * "simulated" is FHR_FLAG_SIMULATED.
  */
 void vj_fhr_batch(struct vj *w, const char *type, const struct fhr_batch *b);
 

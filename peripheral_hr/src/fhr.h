@@ -6,9 +6,11 @@
  * freed only when the gateway says the integration engine has them.
  *
  * Readings come from the Doppler (src/doppler.h) or are simulated
- * (src/fhr_sim.h): CONFIG_WEARABLE_FHR_START_* picks one at boot,
- * "fhr source doppler|sim" switches in the debug shell. 0 = no heart rate
- * detected (Doppler not connected, or nothing on its display).
+ * (src/fhr_sim.h): "fhr source doppler|sim" in the debug shell switches and
+ * saves the choice (kept across firmware updates); with none saved,
+ * CONFIG_WEARABLE_FHR_START_* decides. Simulated batches carry
+ * FHR_FLAG_SIMULATED. 0 = no heart rate detected (Doppler not connected, or
+ * nothing on its display).
  */
 #pragma once
 

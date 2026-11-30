@@ -148,6 +148,9 @@ void vj_fhr_batch(struct vj *w, const char *type, const struct fhr_batch *b)
 		put_i64(w, b->v[i]); /* 0 = no heart rate detected, sent as 0 */
 	}
 	puts_(w, "]");
+	/* Signed by the XIAO, so the engine needs it to check the signature */
+	puts_(w, (b->flags & FHR_FLAG_SIMULATED) ? ",\"simulated\":true"
+						  : ",\"simulated\":false");
 	if (b->sig_len > 0) {
 		puts_(w, ",\"sig\":\"");
 		put_base64(w, b->sig, b->sig_len);
@@ -191,7 +194,7 @@ size_t vj_device_max(size_t batches)
 size_t vj_fhr_batch_max(void)
 {
 	/* fixed text + type + seq, t0, dt (20 digits each) + "255," per value
-	 * + base64 signature
+	 * + ',"simulated":false' + base64 signature
 	 */
-	return 60 + 34 + 3 * 20 + FHR_BATCH_LEN * 4 + 4 * ((FHR_SIG_MAX + 2) / 3);
+	return 60 + 34 + 3 * 20 + FHR_BATCH_LEN * 4 + 19 + 4 * ((FHR_SIG_MAX + 2) / 3);
 }

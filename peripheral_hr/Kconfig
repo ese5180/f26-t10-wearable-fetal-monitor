@@ -77,9 +77,12 @@ choice WEARABLE_FHR_START_SOURCE
 	prompt "Fetal heart rate source at boot"
 	default WEARABLE_FHR_START_DOPPLER
 	help
-	  Where readings come from after a reset. "fhr source doppler|sim"
-	  in the debug shell switches until the next reset. Both are always
-	  built in.
+	  Where readings come from on a XIAO with no saved source. "fhr
+	  source doppler|sim" in the debug shell switches and saves the
+	  choice in the settings partition, which resets and firmware
+	  updates keep; "fhr source default" goes back to this. Both
+	  sources are always built in. Simulated batches are flagged (and
+	  signed) as simulated all the way to the hospital record.
 
 config WEARABLE_FHR_START_DOPPLER
 	bool "Doppler (LCD bus capture, src/doppler.h)"
