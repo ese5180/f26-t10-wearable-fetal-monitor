@@ -42,13 +42,16 @@ int main(void)
 	struct vj w;
 	struct fhr_batch b;
 
-	/* 1: one XIAO, two signed batches, a gap as null, fw known */
+	/* 1: one XIAO, two signed batches (the second simulated), a 0 (no heart rate
+	 * detected), fw known
+	 */
 	vj_init(&w, buf, sizeof(buf));
 	vj_batch_begin(&w, "F4CE36A0B1C2", 3, 1, "0.2.0", 1795705860000LL);
 	vj_device_begin(&w, "7BA7BD6C04540382", "0.1.1");
 	b = batch(0, 71);
 	vj_fhr_batch(&w, "fetal_heart_rate", &b);
 	b = batch(5, 72);
+	b.flags = FHR_FLAG_SIMULATED;
 	vj_fhr_batch(&w, "fetal_heart_rate", &b);
 	vj_device_end(&w);
 	emit("one_device", vj_batch_end(&w));

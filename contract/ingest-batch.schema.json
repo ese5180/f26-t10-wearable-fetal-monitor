@@ -213,6 +213,10 @@
           "pattern": "^[A-Za-z0-9+/]+={0,2}$",
           "maxLength": 128,
           "description": "Base64 DER ECDSA P-256/SHA-256 signature by the wearable's key (contract/README.md, Signed readings)"
+        },
+        "simulated": {
+          "type": "boolean",
+          "description": "Readings made up by the wearable's simulator, not measured; part of what it signs (contract/README.md, Signed readings)"
         }
       },
       "dependentRequired": {

@@ -60,7 +60,8 @@ def cmd_devices(args, s: Settings) -> None:
         print(f"{d['serial']}  fw {d['fw'] or '?'}  via gateway {d['gateway']}  last seen {_fmt_ms(d['last_seen'])}")
         print(f"  patient: {d['patient_id'] or '(none; readings are held)'}")
         for type_name, v in sorted(d["latest"].items()):
-            print(f"  latest {type_name}: {v['v']:g} at {_fmt_ms(v['t'])}")
+            sim = " (simulated)" if v.get("simulated") else ""
+            print(f"  latest {type_name}: {v['v']:g}{sim} at {_fmt_ms(v['t'])}")
         print("  summaries: " + (", ".join(f"{n} {st}" for st, n in sorted(d["readings"].items())) or "none yet"))
         print("  live trace chunks: " + (", ".join(f"{n} {st}" for st, n in sorted(d["traces"].items())) or "none yet"))
     errors = store.last_errors()

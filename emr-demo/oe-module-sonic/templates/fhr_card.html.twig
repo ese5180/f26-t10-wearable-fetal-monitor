@@ -8,15 +8,18 @@
  # card's "Trend") and "Unlink".
  #
  # Link/unlink: public/assignment.php. Readings: public/trace_data.php.
+ # Every request names this card's patient (data-pid), not the session's,
+ # which changes when another patient is opened in any tab.
  #}
 {% extends "patient/card/card_base.html.twig" %}
 {% block content %}
-<div id="sonic-fhr-card" data-url="{{ dataUrl|attr }}" data-page="{{ pageUrl|attr }}"
+<div id="sonic-fhr-card" data-pid="{{ pid|attr }}" data-url="{{ dataUrl|attr }}" data-page="{{ pageUrl|attr }}"
      data-dygraph="{{ dygraphUrl|attr }}" data-assign="{{ assignUrl|attr }}" data-csrf="{{ csrfToken|attr }}">
 {% if linked %}
     <div class="d-flex align-items-baseline flex-wrap">
         <span class="h3 mb-0 mr-1" id="sonic-fhr-now">&ndash;</span>
-        <span class="text-muted mr-3">bpm</span>
+        <span class="text-muted mr-2">bpm</span>
+        <span class="badge mr-2" id="sonic-fhr-sim" style="background: #d97706; color: #fff;" hidden>{{ "SIMULATED"|xlt }}</span>
         <span class="small" id="sonic-fhr-status"></span>
         <span class="ml-auto">
             <button type="button" class="btn btn-sm btn-secondary" id="sonic-fhr-open">
@@ -31,7 +34,7 @@
     <div class="small text-muted">
         {{ "Wearable"|xlt }} <code>{{ serial|text }}</code>,
         {{ "linked"|xlt }} {{ since|text }}{% if linkedBy %} {{ "by"|xlt }} {{ linkedBy|text }}{% endif %}.
-        {{ "Last 10 minutes, one value a second. Shaded: normal baseline 110-160 bpm."|xlt }}
+        {{ "Last 10 minutes, one value a second. Shaded: normal baseline 110-160 bpm. Dashed orange: simulated."|xlt }}
     </div>
 {% else %}
     <form class="form-inline" id="sonic-fhr-link-form" autocomplete="off">
@@ -60,7 +63,7 @@
 
     async function assign(fields) {
         errorEl.textContent = '';
-        const body = new URLSearchParams(Object.assign({csrf_token: el.dataset.csrf}, fields));
+        const body = new URLSearchParams(Object.assign({csrf_token: el.dataset.csrf, pid: el.dataset.pid}, fields));
         try {
             if (top.restoreSession) { top.restoreSession(); }
             const r = await fetch(el.dataset.assign, {method: 'POST', body: body, credentials: 'same-origin'});
@@ -72,14 +75,18 @@
         }
     }
 
+    const pidQuery = 'pid=' + encodeURIComponent(el.dataset.pid);
+
     const openBtn = document.getElementById('sonic-fhr-open');
     if (openBtn) {
         openBtn.addEventListener('click', function () {
             if (top.restoreSession) { top.restoreSession(); }
+            const page = el.dataset.page + '?' + pidQuery;
             if (top.navigateTab) {
-                top.navigateTab(el.dataset.page, 'sonicfhr');
+                // One tab per patient, so several traces can be open at once
+                top.navigateTab(page, 'sonicfhr' + el.dataset.pid);
             } else {
-                window.location.href = el.dataset.page;
+                window.location.href = page;
             }
         });
     }
@@ -102,6 +109,7 @@
     const WINDOW_MS = 10 * 60 * 1000;
     const GAP_MS = 3000;
     const nowEl = document.getElementById('sonic-fhr-now');
+    const simEl = document.getElementById('sonic-fhr-sim');
     const statusEl = document.getElementById('sonic-fhr-status');
     let graph = null;
 
@@ -118,20 +126,23 @@
         document.head.appendChild(js);
     }
 
+    // points: [t_ms, bpm, simulated 0/1]; measured and simulated as two series
     function draw(points, now) {
         const rows = [];
         for (let i = 0; i < points.length; i++) {
             if (i > 0 && points[i][0] - points[i - 1][0] > GAP_MS) {
-                rows.push([new Date(points[i - 1][0] + 1), null]);
+                rows.push([new Date(points[i - 1][0] + 1), null, null]);
             }
-            rows.push([new Date(points[i][0]), points[i][1]]);
+            const sim = points[i][2] === 1;
+            rows.push([new Date(points[i][0]), sim ? null : points[i][1], sim ? points[i][1] : null]);
         }
-        if (rows.length === 0) { rows.push([new Date(now), null]); }
+        if (rows.length === 0) { rows.push([new Date(now), null, null]); }
         const opts = {file: rows, dateWindow: [now - WINDOW_MS, now]};
         if (graph === null) {
             graph = new Dygraph(document.getElementById('sonic-fhr-mini'), rows, {
-                labels: ['Time', 'bpm'],
-                valueRange: [50, 210],
+                labels: ['Time', 'bpm', 'simulated'],
+                valueRange: [0, 210],
+                series: {simulated: {color: '#d97706', strokePattern: Dygraph.DASHED_LINE}},
                 strokeWidth: 1.2,
                 connectSeparatedPoints: false,
                 legend: 'never',
@@ -157,11 +168,13 @@
         if (last) {
             const age = Math.round((now - last[0]) / 1000);
             nowEl.textContent = Math.round(last[1]);
+            simEl.hidden = last[2] !== 1;
             statusEl.textContent = age <= 30 ? 'updated ' + age + ' s ago'
                 : 'no signal for ' + (age < 120 ? age + ' s' : Math.round(age / 60) + ' min');
             statusEl.className = 'small ' + (age <= 30 ? 'text-muted' : 'text-warning');
         } else {
             nowEl.textContent = '–';
+            simEl.hidden = true;
             statusEl.textContent = 'waiting for readings';
             statusEl.className = 'small text-muted';
         }
@@ -169,7 +182,7 @@
 
     async function refresh() {
         try {
-            const r = await fetch(el.dataset.url + '?from=' + (Date.now() - WINDOW_MS), {credentials: 'same-origin'});
+            const r = await fetch(el.dataset.url + '?' + pidQuery + '&from=' + (Date.now() - WINDOW_MS), {credentials: 'same-origin'});
             if (!r.ok) { throw new Error('HTTP ' + r.status); }
             const body = await r.json();
             draw(body.points, body.now);

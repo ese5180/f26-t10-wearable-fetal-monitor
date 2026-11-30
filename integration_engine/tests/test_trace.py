@@ -120,3 +120,74 @@ def test_newest_trace_forwarded_first(app, hospital, settings):
     store.ingest("b-1-1", "gw", [(DEV, None)], new + old, 2, T0)
     store.make_traces(60)
     assert store.due_traces(T0 + 700_000, limit=1)[0].t0_ms == T0 + 600_000
+
+
+def test_zero_shown_in_trace_but_not_in_summary(client, app, hospital, settings, batch):
+    """0 = no fetal heart rate detected: in the live trace as 0, left out of
+    the minute's median. Low (bradycardic) values are kept in both."""
+    app.state.store.assign(DEV, "patient-a", 0)
+    client.post("/v1/ingest", json=batch_1s(batch, [0, 0, 40, 42, 0, 44, 0, 0, 0, 46]))
+    f = fw(app, hospital, settings, T0 + 60_000 + 90_000)
+    f.tick()
+    assert hospital.traces[0].values == (0, 0, 40, 42, 0, 44, 0, 0, 0, 46)
+    assert fhir.trace_observation(hospital.traces[0], "p")["valueSampledData"]["data"].startswith("0 0 40")
+    [r] = hospital.sent
+    assert (r.value, r.samples) == (43, 4)  # median of 40 42 44 46
+
+
+def test_window_of_only_zeros_makes_no_reading(client, app, hospital, settings, batch):
+    app.state.store.assign(DEV, "patient-a", 0)
+    client.post("/v1/ingest", json=batch_1s(batch, [0] * 10))
+    f = fw(app, hospital, settings, T0 + 60_000 + 90_000)
+    result = f.tick()
+    assert result["closed"] == 0
+    assert hospital.traces[0].values == (0,) * 10
+    assert hospital.sent == []
+    # A non-zero value arriving late for that minute still makes its reading
+    client.post("/v1/ingest", json=batch_1s(batch, [141], t0=T0 + 30_000, batch_id="F4CE36A0B1C2-3-201"))
+    f.tick()
+    [r] = hospital.sent
+    assert (r.t_ms, r.value, r.samples) == (T0, 141, 1)
+
+
+def test_simulated_kept_apart_and_labelled(client, app, hospital, settings, batch):
+    """A XIAO switched to its simulator mid-minute: the live trace and the
+    summary each split into measured and simulated, and the simulated ones
+    are labelled as test data in FHIR."""
+    app.state.store.assign(DEV, "patient-a", 0)
+    measured = batch_1s(batch, [140, 141, 142, 143, 144])
+    client.post("/v1/ingest", json=measured)
+    sim = batch_1s(batch, [150, 151, 152, 153, 154], t0=T0 + 5_000, batch_id="F4CE36A0B1C2-3-201")
+    sim["devices"][0]["observations"][0]["simulated"] = True
+    client.post("/v1/ingest", json=sim)
+    fw(app, hospital, settings, T0 + 60_000 + 90_000).tick()
+
+    traces = sorted(hospital.traces, key=lambda t: t.t0_ms)
+    assert [(t.t0_ms, t.simulated, t.values) for t in traces] == [
+        (T0, False, (140, 141, 142, 143, 144)),
+        (T0 + 5_000, True, (150, 151, 152, 153, 154)),
+    ]
+    readings = sorted(hospital.sent, key=lambda r: r.simulated)
+    assert [(r.key, r.value, r.simulated) for r in readings] == [
+        (f"{DEV}/fetal_heart_rate/{T0}", 142, False),
+        (f"{DEV}/fetal_heart_rate/{T0}/simulated", 152, True),
+    ]
+
+    real, fake = (fhir.observation(r, "p") for r in readings)
+    assert "meta" not in real and "note" not in real
+    assert fake["meta"]["security"][0]["code"] == "HTEST"
+    assert fake["note"][0]["text"] == fhir.SIMULATED_NOTE
+    assert fhir.trace_observation(traces[1], "p")["meta"]["security"][0]["code"] == "HTEST"
+    assert "meta" not in fhir.trace_observation(traces[0], "p")
+
+
+def test_old_database_gets_simulated_columns(tmp_path):
+    path = tmp_path / "old.db"
+    with sqlite3.connect(path) as c:
+        c.execute("CREATE TABLE samples (key TEXT PRIMARY KEY, device_serial TEXT NOT NULL,"
+                  " type TEXT NOT NULL, t_ms INTEGER NOT NULL, value REAL NOT NULL,"
+                  " forward INTEGER NOT NULL, reading_key TEXT, dt_ms INTEGER, trace_key TEXT)")
+        c.execute("INSERT INTO samples VALUES ('k', 'D', 'fetal_heart_rate', 1, 140, 1, NULL, 1000, NULL)")
+    Store(path)
+    with sqlite3.connect(path) as c:
+        assert c.execute("SELECT simulated FROM samples").fetchone() == (0,)

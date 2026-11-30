@@ -15,6 +15,11 @@
  * patient, encounter, code and time returns the stored reading (200) instead
  * of storing it twice.
  *
+ * Simulated readings (the wearable's built-in simulator, labelled by the
+ * engine with meta.security HTEST, "test health data") are stored and shown
+ * as simulated: "(simulated)" in the Observation form's description, a
+ * simulated flag in the trace table.
+ *
  * Two kinds, by value:
  *   - valueQuantity: a summary reading (one a minute from the engine), stored
  *     in the Observation form as described above;
@@ -44,10 +49,11 @@ class FetalObservationController
 {
     /**
      * LOINC codes this module stores: label shown in the chart, UCUM unit,
-     * accepted range.
+     * accepted range. Fetal heart rate starts at 0: in the live trace 0 means
+     * the wearable detected no heart rate, and low readings are never dropped.
      */
     public const CODES = [
-        '55283-6' => ['description' => 'Fetal Heart rate', 'unit' => '/min', 'min' => 30.0, 'max' => 300.0],
+        '55283-6' => ['description' => 'Fetal Heart rate', 'unit' => '/min', 'min' => 0.0, 'max' => 300.0],
     ];
 
     private const UNIT_ALIASES = ['1/min' => '/min', 'bpm' => '/min', 'beats/min' => '/min', '{beats}/min' => '/min'];
@@ -55,6 +61,9 @@ class FetalObservationController
     private const OB_TYPE = 'vital-signs';
     private const MAX_BODY_BYTES = 65536;
     private const MAX_TRACE_POINTS = 600;
+    /** meta.security label the engine puts on simulated readings */
+    private const ACT_REASON = 'http://terminology.hl7.org/CodeSystem/v3-ActReason';
+    private const SIMULATED_SUFFIX = ' (simulated)';
 
     public function post(HttpRestRequest $request, OEGlobalsBag $globalsBag, callable $core): mixed
     {
@@ -99,7 +108,7 @@ class FetalObservationController
         if ($isTrace) {
             // Table DDL commits implicitly, so before any transaction
             TraceTable::ensure();
-            TraceTable::insert((int) $pid, (int) $encounter, 'LOINC:' . $code, $parsed['points']);
+            TraceTable::insert((int) $pid, (int) $encounter, 'LOINC:' . $code, $parsed['points'], $parsed['simulated']);
             return new JsonResponse(
                 ['resourceType' => 'Observation', 'id' => 'trace-' . $pid . '-' . $parsed['points'][0][0]],
                 201,
@@ -119,10 +128,12 @@ class FetalObservationController
                 'SELECT encounter FROM form_encounter WHERE encounter = ? AND pid = ? FOR UPDATE',
                 [$encounter, $pid]
             );
+            // Same minute, same kind: a simulated and a measured reading of
+            // one minute are two rows (the description tells them apart)
             $existing = QueryUtils::querySingleRow(
                 'SELECT uuid FROM form_observation WHERE pid = ? AND encounter = ? AND code = ? AND date = ?'
-                . ' AND activity = 1 AND parent_observation_id IS NULL LIMIT 1',
-                [$pid, $encounter, $storedCode, $parsed['date']]
+                . ' AND description = ? AND activity = 1 AND parent_observation_id IS NULL LIMIT 1',
+                [$pid, $encounter, $storedCode, $parsed['date'], $parsed['description']]
             );
             if (!empty($existing['uuid'])) {
                 return [UuidRegistry::uuidToString($existing['uuid']), false];
@@ -221,7 +232,7 @@ class FetalObservationController
             'date' => $date,
             'status' => $common['status'],
             // Label and unit come from this module, not from the client
-            'description' => $spec['description'],
+            'description' => $spec['description'] . ($common['simulated'] ? self::SIMULATED_SUFFIX : ''),
             'unit' => $spec['unit'],
             'value' => rtrim(rtrim(number_format((float) $value, 2, '.', ''), '0'), '.'),
         ];
@@ -293,14 +304,15 @@ class FetalObservationController
             'patient_uuid' => $common['patient_uuid'],
             'encounter_uuid' => $common['encounter_uuid'],
             'points' => $points,
+            'simulated' => $common['simulated'],
         ];
     }
 
     /**
-     * Category, status, subject, encounter, effectiveDateTime: the same for
-     * both kinds.
+     * Category, status, subject, encounter, effectiveDateTime, simulated: the
+     * same for both kinds.
      *
-     * @return array<string, string>|string
+     * @return array<string, string|bool>|string
      */
     private static function parseCommon(array $json): array|string
     {
@@ -344,7 +356,24 @@ class FetalObservationController
             'encounter_uuid' => $encounter,
             'date' => $date,
             'status' => $status,
+            'simulated' => self::isSimulated($json),
         ];
+    }
+
+    /** Labelled as test data (meta.security HTEST): a simulated reading. */
+    private static function isSimulated(array $json): bool
+    {
+        $labels = $json['meta']['security'] ?? [];
+        foreach (is_array($labels) ? $labels : [] as $coding) {
+            if (
+                is_array($coding)
+                && ($coding['system'] ?? null) === self::ACT_REASON
+                && ($coding['code'] ?? null) === 'HTEST'
+            ) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** UCUM unit of a Quantity, with common spellings of /min normalised. */

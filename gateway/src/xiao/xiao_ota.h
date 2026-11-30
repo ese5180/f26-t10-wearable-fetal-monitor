@@ -55,6 +55,10 @@ struct xiao_ota {
 	int64_t next_check_ms;
 	int64_t queued_at_ms;
 	int64_t reboot_deadline_ms;
+	/* REBOOTING: the link dropped since the reset command, so the next
+	 * connection runs the new (or reverted) image, not the old one
+	 */
+	bool reboot_seen;
 	char version_before[MFLT_ID_STR_MAX];
 	/* An update from this version reverted; don't retry until hold_until_ms */
 	char held_version[MFLT_ID_STR_MAX];

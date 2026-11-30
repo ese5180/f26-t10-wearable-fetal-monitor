@@ -73,7 +73,27 @@ config ZMS
 config NVS
 	default y if !(SOC_FLASH_NRF_RRAM || SOC_FLASH_NRF_MRAM)
 
-config WEARABLE_DOPPLER
- bool "Use experimental Doppler LCD capture instead of simulated FHR"
- depends on GPIO
- default n
+choice WEARABLE_FHR_START_SOURCE
+	prompt "Fetal heart rate source at boot"
+	default WEARABLE_FHR_START_DOPPLER
+	help
+	  Where readings come from on a XIAO with no saved source. "fhr
+	  source doppler|sim" in the debug shell switches and saves the
+	  choice in the settings partition, which resets and firmware
+	  updates keep; "fhr source default" goes back to this. Both
+	  sources are always built in. Simulated batches are flagged (and
+	  signed) as simulated all the way to the hospital record.
+
+config WEARABLE_FHR_START_DOPPLER
+	bool "Doppler (LCD bus capture, src/doppler.h)"
+
+config WEARABLE_FHR_START_SIMULATED
+	bool "Simulated (src/fhr_sim.h; overlay-fhr-sim.conf)"
+
+endchoice
+
+# CONFIG_FHR_LOG_LEVEL: debug prints the Doppler's counters with every
+# reading (overlay-debug.conf)
+module = FHR
+module-str = Fetal heart rate
+source "subsys/logging/Kconfig.template.log_config"

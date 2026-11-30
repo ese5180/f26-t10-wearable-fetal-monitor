@@ -52,10 +52,11 @@ class SimXiao:
     rng: random.Random
     accel_until: float = 0.0
     phase: float = field(default_factory=lambda: random.uniform(0, 2 * math.pi))
+    simulated: bool = False  # flag the batches as a XIAO in "fhr source sim" does
 
-    def fhr(self, t: float) -> int | None:
+    def fhr(self, t: float) -> int:
         if self.rng.random() < 0.02:
-            return None  # lost contact for this slot
+            return 0  # no heart rate detected for this slot (as the XIAO sends it)
         if t >= self.accel_until and self.rng.random() < 0.01:
             self.accel_until = t + self.rng.uniform(15, 40)  # acceleration
         accel = 18 if t < self.accel_until else 0
@@ -81,7 +82,8 @@ class SimXiao:
             t0 = int(start * 1000) + i * dt_ms
             values = [self.fhr(start + (i + j) * dt) for j in range(min(BATCH_MAX, n - i))]
             obs = {"type": "fetal_heart_rate", "seq": (t0 // dt_ms) % 2**32, "t0": t0,
-                   "dt_ms": dt_ms, "v": [None if v is None else max(1, min(255, v)) for v in values]}
+                   "dt_ms": dt_ms, "v": [max(0, min(255, v)) for v in values],
+                   "simulated": self.simulated}
             if self.key() is not None:
                 der = self.key().sign(LABEL + signed_body(obs), ec.ECDSA(hashes.SHA256()))
                 obs["sig"] = base64.b64encode(der).decode()
@@ -102,7 +104,8 @@ class Sim:
         self.xiaos = [
             # 16 hex characters like a real XIAO's serial, so they can be
             # linked on OpenEMR's Fetal Heart Rate card: 5100000000000001, ...
-            SimXiao(f"51{n:014X}", rng.uniform(130, 150), random.Random(rng.random()))
+            SimXiao(f"51{n:014X}", rng.uniform(130, 150), random.Random(rng.random()),
+                    simulated=args.simulated)
             for n in range(1, args.devices + 1)
         ]
         cert = args.cert or PKI / "gateways" / f"{self.gateway}.crt"
@@ -206,6 +209,8 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--boot", type=int, help="boot count in batch ids (default random)")
     p.add_argument("--seed", type=int, default=1, help="same seed, same XIAOs and heart rates")
     p.add_argument("--no-temp", action="store_true", help="heart rate only")
+    p.add_argument("--simulated", action="store_true",
+                   help="flag the heart rate as simulated (as a XIAO with \"fhr source sim\")")
     p.add_argument("--duplicate", action="store_true", help="send every batch twice")
     p.add_argument("--invalid", action="store_true", help="send one invalid batch and exit")
     args = p.parse_args(argv)

@@ -8,6 +8,7 @@
 
 #include <errno.h>
 #include <string.h>
+#include <zephyr/kernel.h>
 #include <zephyr/bluetooth/bluetooth.h>
 #include <zephyr/bluetooth/conn.h>
 #include <zephyr/bluetooth/gatt.h>
@@ -36,6 +37,19 @@ static bool creating; /* a connection is being created (scanning is stopped) */
 
 static void scan_update(void);
 static void discovery_next(void);
+
+/* After a failed connection create, pause scanning briefly instead of
+ * retrying on every advertisement. (A dropped link's connection object is
+ * freed only after disconnected(), so scanning restarts from recycled(),
+ * not from there; this is the fallback.)
+ */
+#define CREATE_RETRY_MS 1000
+static int64_t create_retry_at;
+static void create_retry_fn(struct k_work *work)
+{
+	scan_update();
+}
+static K_WORK_DELAYABLE_DEFINE(create_retry_work, create_retry_fn);
 
 /* ---- Links ---- */
 
@@ -67,10 +81,12 @@ static void link_drop(struct link *link, const char *why)
 
 /* ---- Scanning ---- */
 
-/* Whether a scanned device's advertising data lists the MDS UUID, which is
- * how the gateway recognizes a XIAO. (The gateway itself never advertises.)
+/* Whether a scanned device's advertising data lists our fetal heart rate
+ * service UUID, which is how the gateway recognizes a XIAO of ours (not the
+ * MDS UUID: other teams' peripheral_mds-based devices advertise that too).
+ * (The gateway itself never advertises.)
  */
-static bool adv_has_mds_uuid(struct net_buf_simple *ad)
+static bool adv_has_fhr_uuid(struct net_buf_simple *ad)
 {
 	struct net_buf_simple_state state;
 	bool found = false;
@@ -92,13 +108,30 @@ static bool adv_has_mds_uuid(struct net_buf_simple *ad)
 			struct bt_uuid_128 uuid;
 
 			bt_uuid_create(&uuid.uuid, &data[i], 16);
-			if (bt_uuid_cmp(&uuid.uuid, &mds_uuid.uuid) == 0) {
+			if (bt_uuid_cmp(&uuid.uuid, &fhr_uuid.uuid) == 0) {
 				found = true;
 			}
 		}
 	}
 	net_buf_simple_restore(ad, &state);
 	return found;
+}
+
+/* -ENOMEM from a create: list the connection objects in use, to see which
+ * one holds the slot (state, and whether a link still owns it)
+ */
+static void log_conn(struct bt_conn *conn, void *data)
+{
+	static const char *const states[] = {"disconnected", "connecting", "connected",
+					     "disconnecting"};
+	struct bt_conn_info info;
+	const char *state = "?";
+
+	if (bt_conn_get_info(conn, &info) == 0 && info.state < ARRAY_SIZE(states)) {
+		state = states[info.state];
+	}
+	LOG_WRN("  conn %s: %s, %s", bt_conn_dst_str(conn), state,
+		link_by_conn(conn) != NULL ? "has a link" : "no link");
 }
 
 static void device_found(const bt_addr_le_t *addr, int8_t rssi, uint8_t type,
@@ -108,7 +141,7 @@ static void device_found(const bt_addr_le_t *addr, int8_t rssi, uint8_t type,
 	struct link *link;
 	int err;
 
-	if (type != BT_GAP_ADV_TYPE_ADV_IND || creating || !adv_has_mds_uuid(ad)) {
+	if (type != BT_GAP_ADV_TYPE_ADV_IND || creating || !adv_has_fhr_uuid(ad)) {
 		return;
 	}
 
@@ -130,8 +163,14 @@ static void device_found(const bt_addr_le_t *addr, int8_t rssi, uint8_t type,
 	err = bt_conn_le_create(addr, BT_CONN_LE_CREATE_CONN, BT_LE_CONN_PARAM_DEFAULT,
 				&link->conn);
 	if (err) {
-		LOG_ERR("Create connection failed (err %d)", err);
+		LOG_WRN("Create connection failed (err %d), retrying in %d ms", err,
+			CREATE_RETRY_MS);
+		if (err == -ENOMEM) {
+			bt_conn_foreach(BT_CONN_TYPE_LE, log_conn, NULL);
+		}
 		link->conn = NULL;
+		create_retry_at = k_uptime_get() + CREATE_RETRY_MS;
+		k_work_reschedule(&create_retry_work, K_MSEC(CREATE_RETRY_MS));
 		scan_update();
 		return;
 	}
@@ -140,10 +179,12 @@ static void device_found(const bt_addr_le_t *addr, int8_t rssi, uint8_t type,
 	creating = true;
 }
 
-/* Scan whenever there is room for another XIAO and nothing is connecting. */
+/* Scan whenever there is room for another XIAO, nothing is connecting and
+ * no failed create is waiting to be retried.
+ */
 static void scan_update(void)
 {
-	bool want = !creating && link_alloc() != NULL;
+	bool want = !creating && link_alloc() != NULL && k_uptime_get() >= create_retry_at;
 	int err;
 
 	if (want && !scanning) {
@@ -473,7 +514,8 @@ static void connected(struct bt_conn *conn, uint8_t conn_err)
 			bt_hci_err_to_str(conn_err));
 		bt_conn_unref(link->conn);
 		memset(link, 0, sizeof(*link));
-		scan_update();
+		/* recycled() restarts scanning; the retry work is the fallback */
+		k_work_reschedule(&create_retry_work, K_MSEC(CREATE_RETRY_MS));
 		return;
 	}
 
@@ -541,14 +583,28 @@ static void disconnected(struct bt_conn *conn, uint8_t reason)
 	bt_conn_unref(link->conn);
 	memset(link, 0, sizeof(*link));
 
-	scan_update();
+	/* No scan_update() here: the stack still holds this connection object,
+	 * so a XIAO found right away (e.g. one rebooting after an update) would
+	 * fail with -ENOMEM. recycled() restarts scanning once it is freed;
+	 * the retry work only in case that never comes.
+	 */
+	k_work_reschedule(&create_retry_work, K_MSEC(CREATE_RETRY_MS));
 	discovery_next();
+}
+
+/* A connection object went back to the pool: room for another XIAO */
+static void recycled(void)
+{
+	create_retry_at = 0;
+	(void)k_work_cancel_delayable(&create_retry_work);
+	scan_update();
 }
 
 BT_CONN_CB_DEFINE(central_callbacks) = {
 	.connected = connected,
 	.disconnected = disconnected,
 	.security_changed = security_changed,
+	.recycled = recycled,
 };
 
 int central_start(void)

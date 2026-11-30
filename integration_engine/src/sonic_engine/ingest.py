@@ -76,7 +76,8 @@ class Ingestor:
                 dropped += 1
                 continue
             samples.append(
-                Sample(serial, obs["type"], t_ms, float(v), forwarded(obs["type"]), obs.get("dt_ms"))
+                Sample(serial, obs["type"], t_ms, float(v), forwarded(obs["type"]), obs.get("dt_ms"),
+                       obs.get("simulated") is True)
             )
         return samples, dropped
 

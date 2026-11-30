@@ -14,6 +14,18 @@ OBSERVATION_CATEGORY = "http://terminology.hl7.org/CodeSystem/observation-catego
 ACT_CODE = "http://terminology.hl7.org/CodeSystem/v3-ActCode"
 OBSERVATION_ID_SYSTEM = "urn:sonic-squad:observation"
 DEVICE_ID_SYSTEM = "urn:sonic-squad:device-serial"
+# "Test health data": the security label FHIR uses for data that isn't about a
+# real measurement of the patient
+ACT_REASON = "http://terminology.hl7.org/CodeSystem/v3-ActReason"
+SIMULATED_NOTE = "Simulated by the wearable's built-in simulator, not a measurement"
+
+
+def _mark_simulated(obs: dict, simulated: bool) -> dict:
+    """Simulated readings: labelled test data (meta.security HTEST) with a note."""
+    if simulated:
+        obs["meta"] = {"security": [{"system": ACT_REASON, "code": "HTEST", "display": "test health data"}]}
+        obs["note"] = [{"text": SIMULATED_NOTE}]
+    return obs
 
 
 def fhir_datetime(t_ms: int) -> str:
@@ -71,7 +83,7 @@ def observation(reading: Reading, patient_id: str, encounter_id: str | None = No
     }
     if encounter_id:
         obs["encounter"] = {"reference": f"Encounter/{encounter_id}"}
-    return obs
+    return _mark_simulated(obs, reading.simulated)
 
 
 def trace_observation(trace: Trace, patient_id: str, encounter_id: str | None = None) -> dict:
@@ -108,7 +120,7 @@ def trace_observation(trace: Trace, patient_id: str, encounter_id: str | None = 
     }
     if encounter_id:
         obs["encounter"] = {"reference": f"Encounter/{encounter_id}"}
-    return obs
+    return _mark_simulated(obs, trace.simulated)
 
 
 def monitoring_encounter(patient_id: str, start_ms: int, class_code: str) -> dict:

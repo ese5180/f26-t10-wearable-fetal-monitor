@@ -456,6 +456,7 @@ static void reboot_into_update(struct xiao *dev)
 
 	LOG_INF("%s: image sent, XIAO rebooting", dev->id.serial);
 	dev->ota.state = XIAO_OTA_REBOOTING;
+	dev->ota.reboot_seen = false; /* until the link drops (check_due()) */
 	dev->ota.next_check_ms = 0; /* verify as soon as it reconnects */
 	dev->ota.reboot_deadline_ms =
 		k_uptime_get() + CONFIG_GATEWAY_XIAO_OTA_REBOOT_TIMEOUT_SECS * 1000LL;
@@ -496,6 +497,10 @@ static void handle_device_events(struct xiao *dev, int64_t now)
 		finish(dev, OTA_RETRY);
 	}
 
+	if ((events & EVT_LOST) && dev->ota.state == XIAO_OTA_REBOOTING) {
+		dev->ota.reboot_seen = true;
+	}
+
 	if (dev->ota.state == XIAO_OTA_REBOOTING && !connected(dev) &&
 	    now >= dev->ota.reboot_deadline_ms) {
 		LOG_ERR("%s: didn't come back after the update", dev->id.serial);
@@ -508,7 +513,13 @@ static bool check_due(struct xiao *dev, int64_t now)
 	if (!connected(dev)) {
 		return false;
 	}
-	/* REBOOTING: back after the update, verify it */
+	/* REBOOTING: back after the update, verify it. Not before the link has
+	 * dropped: the XIAO answers SMP for a moment after the reset command,
+	 * still on the old image, which looked like a revert
+	 */
+	if (dev->ota.state == XIAO_OTA_REBOOTING && !dev->ota.reboot_seen) {
+		return false;
+	}
 	return (dev->ota.state == XIAO_OTA_IDLE || dev->ota.state == XIAO_OTA_REBOOTING) &&
 	       now >= dev->ota.next_check_ms;
 }

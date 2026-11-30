@@ -2,6 +2,7 @@
 
 #include "fhr.h"
 #include "doppler.h"
+#include "fhr_sim.h"
 
 #include <errno.h>
 #include <string.h>
@@ -11,8 +12,10 @@
 #include <zephyr/bluetooth/uuid.h>
 #include <zephyr/kernel.h>
 #include <zephyr/sys/clock.h>
+#include <zephyr/logging/log.h>
+#include <zephyr/settings/settings.h>
+#include <zephyr/sys/atomic.h>
 #include <zephyr/sys/printk.h>
-#include <memfault/metrics/metrics.h>
 
 #include "fhr_ledger.h"
 #include "fhr_wire.h"
@@ -35,11 +38,17 @@
 #define VALID_AFTER_MS 1672531200000LL /* 2023-01-01: the clock was set */
 #define RETRY_MS 100
 
+/* Per-reading Doppler counters at debug level (overlay-debug.conf) */
+LOG_MODULE_REGISTER(fhr, CONFIG_FHR_LOG_LEVEL);
+
 K_THREAD_STACK_DEFINE(fhr_stack, CONFIG_WEARABLE_FHR_STACK_SIZE);
 static struct k_work_q fhr_q;
 
 static K_MUTEX_DEFINE(lock);
 static uint8_t buf[BUF_LEN]; /* reading seq is at buf[seq % BUF_LEN] */
+/* FHR_FLAG_* of batch k (readings k*FHR_BATCH_LEN..) at batch_flags[k % BATCHES] */
+#define BATCHES (BUF_LEN / FHR_BATCH_LEN)
+static uint8_t batch_flags[BATCHES];
 static uint32_t produced;    /* readings taken since boot */
 static struct fhr_ledger ledger; /* which batches the engine has, what goes next */
 static uint8_t acked_bits[FHR_LEDGER_BITMAP_BYTES(CAP / FHR_BATCH_LEN)];
@@ -123,25 +132,122 @@ BT_GATT_SERVICE_DEFINE(fhr_svc,
 
 /* ---- Readings (fhr_q) ---- */
 
-/* Simulated until the ultrasound sensor is connected */
-static uint8_t measure(void)
-{
-#if defined(CONFIG_WEARABLE_DOPPLER)
-	return doppler_measure();
-#else
-	static uint8_t bpm = 90;
+/* Where readings come from: the Doppler, or simulated. "fhr source" in the
+ * shell sets it and saves it in the settings partition ("fhr/source"), which
+ * firmware updates leave alone; with nothing saved, CONFIG_WEARABLE_FHR_START_*
+ * decides. A change applies from the next batch, so a batch is all one source.
+ */
+enum source { SOURCE_DOPPLER, SOURCE_SIM };
+#define SOURCE_DEFAULT \
+	(IS_ENABLED(CONFIG_WEARABLE_FHR_START_SIMULATED) ? SOURCE_SIM : SOURCE_DOPPLER)
+static atomic_t source = SOURCE_DEFAULT;
+static atomic_t source_saved; /* set from the settings partition, not the default */
 
-	bpm = bpm >= 159 ? 90 : bpm + 1;
-	return bpm;
-#endif
+static int settings_set(const char *name, size_t len, settings_read_cb read_cb, void *cb_arg)
+{
+	const char *next;
+	uint8_t v;
+
+	if (!settings_name_steq(name, "source", &next) || next != NULL) {
+		return -ENOENT;
+	}
+	if (len != 1 || read_cb(cb_arg, &v, 1) != 1 || v > SOURCE_SIM) {
+		return -EINVAL;
+	}
+	atomic_set(&source, v);
+	atomic_set(&source_saved, 1);
+	return 0;
+}
+
+SETTINGS_STATIC_HANDLER_DEFINE(fhr, "fhr", NULL, settings_set, NULL, NULL);
+
+static const char *source_name(int src)
+{
+	return src == SOURCE_SIM ? "simulated" : "Doppler";
+}
+
+/* What the Doppler is giving us, printed when it changes and has held for
+ * SIGNAL_SETTLE readings (so a flickering display doesn't flood the console)
+ */
+enum signal { SIGNAL_UNKNOWN, SIGNAL_DEAD, SIGNAL_NONE, SIGNAL_NO_HR, SIGNAL_HR };
+#define SIGNAL_SETTLE 5
+static atomic_t signal_shown = SIGNAL_UNKNOWN;
+
+static const char *signal_name(int sig)
+{
+	switch (sig) {
+	case SIGNAL_DEAD:
+		return "not capturing (not set up, or stopped after an error: check the D3-D0 jumper)";
+	case SIGNAL_NONE:
+		return "no signal (not connected or switched off)";
+	case SIGNAL_NO_HR:
+		return "connected, no heart rate on its display";
+	case SIGNAL_HR:
+		return "heart rate detected";
+	default:
+		return "unknown yet";
+	}
+}
+
+static void track_signal(enum signal now)
+{
+	static enum signal pending = SIGNAL_UNKNOWN;
+	static int held;
+
+	if (now == (enum signal)atomic_get(&signal_shown)) {
+		pending = now;
+		held = 0;
+		return;
+	}
+	if (now != pending) {
+		pending = now;
+		held = 0;
+	}
+	if (++held >= SIGNAL_SETTLE) {
+		atomic_set(&signal_shown, now);
+		printk("FHR: Doppler %s\n", signal_name(now));
+	}
+}
+
+/* One reading; 0 = no heart rate detected (sent as 0, shown in the live
+ * trace, left out of the engine's summaries)
+ */
+static uint8_t measure(int src)
+{
+	static uint32_t prev_edges;
+	struct doppler_sample d;
+
+	if (src == SOURCE_SIM) {
+		return fhr_sim_next();
+	}
+	if (doppler_measure(&d) != 0) {
+		track_signal(SIGNAL_DEAD);
+		return 0;
+	}
+	uint32_t delta = d.edges - prev_edges;
+
+	prev_edges = d.edges;
+	LOG_DBG("Doppler: edges=%u delta=%u transfers=%u bytes=%u last_bits=%u last_bytes=%u "
+		"frames=%u errors=%u bpm=%u",
+		d.edges, delta, d.transfers, d.bytes, d.last_bits, d.last_bytes, d.frames,
+		d.errors, d.bpm);
+	track_signal(d.errors ? SIGNAL_DEAD
+		     : d.bpm  ? SIGNAL_HR
+		     : delta  ? SIGNAL_NO_HR
+			      : SIGNAL_NONE);
+	return d.bpm;
 }
 
 static void sample_fn(struct k_work *work)
 {
-	uint8_t bpm = measure();
+	static int batch_source; /* latched at each batch's first reading */
 	struct timespec ts;
 
-	(void)MEMFAULT_METRIC_SET_UNSIGNED(heart_rate_bpm, bpm);
+	/* produced only changes here, on this work queue */
+	if (produced % FHR_BATCH_LEN == 0) {
+		batch_source = atomic_get(&source);
+	}
+	uint8_t bpm = measure(batch_source);
 
 	k_mutex_lock(&lock, K_FOREVER);
 	if (!have_time && sys_clock_gettime(SYS_CLOCK_REALTIME, &ts) == 0) {
@@ -156,6 +262,8 @@ static void sample_fn(struct k_work *work)
 		}
 	}
 	buf[produced % BUF_LEN] = bpm;
+	batch_flags[(produced / FHR_BATCH_LEN) % BATCHES] =
+		batch_source == SOURCE_SIM ? FHR_FLAG_SIMULATED : 0;
 	produced++;
 	bool batch_ready = produced % FHR_BATCH_LEN == 0;
 
@@ -213,6 +321,7 @@ static void send_fn(struct k_work *work)
 			return; /* nothing to send, or wait for acknowledgements */
 		}
 		memset(&b, 0, sizeof(b));
+		b.flags = batch_flags[k % BATCHES];
 		b.seq = k * FHR_BATCH_LEN;
 		b.t0_ms = offset_ms + start_uptime_ms + (int64_t)b.seq * FHR_DT_MS;
 		b.dt_ms = FHR_DT_MS;
@@ -276,10 +385,14 @@ BT_CONN_CB_DEFINE(fhr_conn_callbacks) = {
 void fhr_init(void)
 {
 	const struct k_work_queue_config cfg = {.name = "fhr"};
-#if defined(CONFIG_WEARABLE_DOPPLER)
-	int doppler_err = doppler_init();
-	if (doppler_err) printk("Doppler init failed: %d\n", doppler_err);
-#endif
+	/* Set up even when starting simulated, so "fhr source doppler" works */
+	int err = doppler_init();
+
+	if (err) {
+		printk("FHR: Doppler capture not available (err %d)\n", err);
+	}
+	printk("FHR: readings from the %s (%s)\n", source_name(atomic_get(&source)),
+	       atomic_get(&source_saved) ? "saved setting" : "firmware default");
 
 #if defined(CONFIG_WEARABLE_SECURE_PAIRING)
 	size_t len;
@@ -304,7 +417,12 @@ void fhr_init(void)
 static int cmd_fhr(const struct shell *sh, size_t argc, char **argv)
 {
 	struct fhr_stats s;
+	struct doppler_sample d;
 
+	if (argc > 1) {
+		shell_error(sh, "Unknown subcommand %s", argv[1]);
+		return -EINVAL;
+	}
 	fhr_get_stats(&s);
 	shell_print(sh, "Readings taken %u, sent and awaiting acknowledgement %u, dropped %u",
 		    s.produced, s.in_flight, s.dropped);
@@ -312,8 +430,68 @@ static int cmd_fhr(const struct shell *sh, size_t argc, char **argv)
 		    s.waiting, (unsigned)CAP, (unsigned)(CAP / 3600), (unsigned)(CAP % 3600 / 60));
 	shell_print(sh, "Clock %s, signing %s, gateway %s", s.have_time ? "set" : "not set yet",
 		    s.signing ? "on" : "off", fhr_streaming() ? "subscribed" : "none");
+	shell_print(sh, "Source: %s (%s)", source_name(atomic_get(&source)),
+		    atomic_get(&source_saved) ? "saved setting" : "firmware default");
+	if (doppler_measure(&d) != 0) {
+		shell_print(sh, "Doppler: capture not available");
+		return 0;
+	}
+	shell_print(sh, "Doppler: %s", signal_name(atomic_get(&signal_shown)));
+	shell_print(sh, "  bpm %u, edges %u, transfers %u, bytes %u, frames %u, errors %u", d.bpm,
+		    d.edges, d.transfers, d.bytes, d.frames, d.errors);
 	return 0;
 }
 
-SHELL_CMD_REGISTER(fhr, NULL, "Fetal heart rate buffer status", cmd_fhr);
+static int cmd_source(const struct shell *sh, size_t argc, char **argv)
+{
+	int src, err;
+
+	if (argc == 1) {
+		shell_print(sh, "%s (%s)", source_name(atomic_get(&source)),
+			    atomic_get(&source_saved) ? "saved setting" : "firmware default");
+		return 0;
+	}
+	if (strcmp(argv[1], "default") == 0) {
+		err = settings_delete("fhr/source");
+		if (err) {
+			shell_error(sh, "Deleting the saved source failed (err %d)", err);
+			return err;
+		}
+		atomic_set(&source_saved, 0);
+		src = SOURCE_DEFAULT;
+	} else if (strcmp(argv[1], "doppler") == 0 || strcmp(argv[1], "sim") == 0) {
+		uint8_t v = strcmp(argv[1], "sim") == 0 ? SOURCE_SIM : SOURCE_DOPPLER;
+
+		err = settings_save_one("fhr/source", &v, sizeof(v));
+		if (err) {
+			shell_error(sh, "Saving the source failed (err %d)", err);
+			return err;
+		}
+		atomic_set(&source_saved, 1);
+		src = v;
+	} else {
+		shell_error(sh, "Use: fhr source [doppler|sim|default]");
+		return -EINVAL;
+	}
+	atomic_set(&source, src);
+	atomic_set(&signal_shown, SIGNAL_UNKNOWN); /* report the Doppler afresh */
+	shell_print(sh, "Readings from the %s from the next batch (%s; kept across resets "
+			"and firmware updates)",
+		    source_name(src), atomic_get(&source_saved) ? "saved" : "firmware default");
+	if (src == SOURCE_SIM) {
+		shell_print(sh, "Simulated readings are marked as simulated all the way to "
+				"the hospital record");
+	}
+	return 0;
+}
+
+SHELL_STATIC_SUBCMD_SET_CREATE(fhr_cmds,
+	SHELL_CMD_ARG(source, NULL,
+		      "Show or set (and save) where readings come from: doppler, sim, or "
+		      "default (the firmware's)",
+		      cmd_source, 1, 1),
+	SHELL_SUBCMD_SET_END);
+
+SHELL_CMD_REGISTER(fhr, &fhr_cmds, "Fetal heart rate status; \"fhr source\" to switch",
+		   cmd_fhr);
 #endif

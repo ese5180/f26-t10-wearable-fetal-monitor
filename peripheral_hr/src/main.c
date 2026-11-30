@@ -24,6 +24,7 @@
 
 #include "battery.h"
 #include "fhr.h"
+#include "fhr_wire.h"
 #include "led_status.h"
 #include "secure_pairing.h"
 #include "wearable_creds.h"
@@ -35,8 +36,12 @@ static const struct bt_data ad[] = {
 	BT_DATA_BYTES(BT_DATA_UUID16_ALL,
 		      BT_UUID_16_ENCODE(BT_UUID_BAS_VAL),
 		      BT_UUID_16_ENCODE(BT_UUID_DIS_VAL)),
-	/* From NCS peripheral_mds: lets MDS clients (nRF Connect Device Manager) find us */
-	BT_DATA_BYTES(BT_DATA_UUID128_ALL, BT_UUID_MDS_VAL),
+	/* Our fetal heart rate service, which is how a gateway recognizes a XIAO
+	 * of ours. Not the MDS UUID: every peripheral_mds-based device has that.
+	 * (Legacy advertising holds 31 bytes: flags 3 + these 16-bit UUIDs 6 +
+	 * this 18 = 27, so MDS clients find the service by discovery instead.)
+	 */
+	BT_DATA_BYTES(BT_DATA_UUID128_ALL, BT_UUID_SONIC_FHR_VAL),
 #if defined(CONFIG_BT_EXT_ADV)
 	BT_DATA(BT_DATA_NAME_COMPLETE, CONFIG_BT_DEVICE_NAME, sizeof(CONFIG_BT_DEVICE_NAME) - 1),
 #endif /* CONFIG_BT_EXT_ADV */

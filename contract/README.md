@@ -113,9 +113,15 @@ slot (sensor lost contact, value out of range); the engine skips it.
 | `q` | int 0–100, or array | Optional signal quality, same shape as `v` (planned for ultrasound data) |
 | `seq` | int 0–2³²−1 | Series only: the wearable's number for the first value (it counts readings from its boot) |
 | `sig` | string | Series only: base64 signature by the wearable ([Signed readings](#signed-readings)); needs `seq` |
+| `simulated` | bool | Series only: the readings come from the wearable's built-in simulator, not a sensor. Signed with the readings; the XIAO's fetal heart rate always has it |
 
 The gateway passes the XIAO's batches on unchanged: each fetal heart rate
-series is one XIAO batch of 5 readings, 1 s apart, with its `seq` and `sig`.
+series is one XIAO batch of 5 readings, 1 s apart, with its `seq`, `sig` and
+`simulated` (a XIAO set to `fhr source sim`; a batch is all one or the other).
+A fetal heart rate of `0` means the XIAO detected no heart rate (Doppler not
+connected, or nothing on its display); it is a value, not `null` (see
+[FHIR mapping](#fhir-mapping-engine--hospital)). Older gateways sent it as
+`null`; the engine accepts both.
 A device usually has two of them per POST.
 
 ### Forward compatibility
@@ -136,7 +142,7 @@ add it to the engine's mapping. The gateway's upload code doesn't change.
 
 | `type` | Unit (UCUM) | Valid range | Source today | FHIR mapping |
 |---|---|---|---|---|
-| `fetal_heart_rate` | `/min` | 50–240 | XIAO's fetal heart rate service (`common/fhr_wire`), **signed** (**simulated** values for now) | `Observation`, category `vital-signs`, LOINC **55283-6** "Fetal Heart rate" (in OpenEMR: Observation form, via `emr-demo/oe-module-sonic`) |
+| `fetal_heart_rate` | `/min` | 0–255 (all the XIAO can send; low values are never dropped) | XIAO's fetal heart rate service (`common/fhr_wire`), **signed**; from the Doppler, or simulated (`peripheral_hr/overlay-fhr-sim.conf`, `fhr source`) | `Observation`, category `vital-signs`, LOINC **55283-6** "Fetal Heart rate" (in OpenEMR: Observation form, via `emr-demo/oe-module-sonic`) |
 | `heart_rate` | `/min` | 20–300 | None (reserved for maternal heart rate) | `Observation`, category `vital-signs`, LOINC **8867-4** "Heart rate" |
 | `ambient_temperature` | `Cel` | −20–60 | Planned: XIAO's BME280 over the Environmental Sensing Service | `Observation` on the `Device` (not the patient), category `device`; it's room temperature, not a patient vital |
 | `body_temperature` | `Cel` | 30–45 | None (reserved, in case a skin/body sensor is added) | `Observation`, category `vital-signs`, LOINC **8310-5** "Body temperature" |
@@ -155,11 +161,24 @@ mapping itself.
 - **the live trace:** each series as it arrives, unaveraged, as
   `valueSampledData` (`origin` 0 in the type's unit, `period` = `dt_ms`,
   `dimensions` 1, `data` the values separated by spaces with `E` for a slot
-  without one), `effectiveDateTime` = the first value's time;
+  without one), `effectiveDateTime` = the first value's time. A fetal heart
+  rate `0` (none detected) is shown as `0`;
 - **the summary:** one `Observation` per window (default 60 s) with
   `valueQuantity`, the median of the window's values, at the window's start.
+  Fetal heart rate `0`s are left out of the median, and a window of only `0`s
+  has no summary.
   EHRs store each reading as a chart row, and one every second would bury the
   clinician.
+
+**Simulated readings** (`simulated: true`) are stored and sent, never mixed
+with measured ones: a trace piece is all one or the other, and a window with
+both has two summaries (identifier `.../<window start>/simulated` for the
+simulated one). Each simulated `Observation` has `meta.security`
+`http://terminology.hl7.org/CodeSystem/v3-ActReason` | `HTEST` ("test health
+data") and a `note` saying it was simulated, not measured. OpenEMR
+(`oe-module-sonic`) shows them as "Fetal Heart rate (simulated)" in the
+Observation form and as a dashed orange line with a SIMULATED badge on the
+chart.
 
 The rest of this section describes both.
 
@@ -235,12 +254,16 @@ drops a signed-type series without a valid signature and counts it in
 
   | Bytes | Field |
   |---|---|
-  | 1 | version, `1` |
+  | 1 | version, `2` |
   | 4 | `seq` |
   | 8 | `t0` (signed) |
   | 2 | `dt_ms` |
   | 1 | number of values, 1–5 |
-  | 1 each | the values as whole bpm, `null` = 0 |
+  | 1 | flags: `1` if `simulated` is true, else `0` |
+  | 1 each | the values as whole bpm, 0–255 (`null` is not a XIAO value) |
+
+  So `simulated` can't be removed or flipped on the way, and a series
+  without it isn't a XIAO batch (it fails the check).
 
   The engine rebuilds these bytes from the JSON. `common/fhr_wire` (C) and
   `integration_engine/src/sonic_engine/signing.py` (Python) are tested

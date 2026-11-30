@@ -28,26 +28,24 @@ from cryptography.x509.oid import NameOID
 log = logging.getLogger(__name__)
 
 LABEL = b"SonicFHR1"
-WIRE_VERSION = 1
+WIRE_VERSION = 2
+FLAG_SIMULATED = 0x01
 BATCH_MAX = 5
 
 
 def signed_body(obs: dict) -> bytes | None:
     """The bytes the XIAO signed (after LABEL), or None if obs can't be one of its batches."""
     seq, t0, dt, values = obs.get("seq"), obs.get("t0"), obs.get("dt_ms"), obs.get("v")
+    simulated = obs.get("simulated")
     if not (isinstance(seq, int) and 0 <= seq < 2**32 and isinstance(t0, int)
-            and isinstance(dt, int) and 0 < dt < 2**16
+            and isinstance(dt, int) and 0 < dt < 2**16 and isinstance(simulated, bool)
             and isinstance(values, list) and 1 <= len(values) <= BATCH_MAX):
         return None
-    raw = []
-    for v in values:
-        if v is None:
-            raw.append(0)  # "no reading" is 0 on the wire
-        elif isinstance(v, int) and not isinstance(v, bool) and 1 <= v <= 255:
-            raw.append(v)
-        else:
-            return None  # the XIAO only sends whole bpm 1-255
-    return struct.pack("<BIqHB", WIRE_VERSION, seq, t0, dt, len(raw)) + bytes(raw)
+    # The XIAO only sends whole bpm 0-255 (0 = no heart rate detected)
+    if not all(isinstance(v, int) and not isinstance(v, bool) and 0 <= v <= 255 for v in values):
+        return None
+    flags = FLAG_SIMULATED if simulated else 0
+    return struct.pack("<BIqHBB", WIRE_VERSION, seq, t0, dt, len(values), flags) + bytes(values)
 
 
 class Check(Enum):

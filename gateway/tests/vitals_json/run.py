@@ -61,11 +61,13 @@ def main() -> int:
 
     one = json.loads(lines[0])
     first = one["devices"][0]["observations"][0]
-    check("nulls_for_missing_readings", first["v"] == [140, 141, None, 143, 255])
+    check("zero_sent_as_zero", first["v"] == [140, 141, 0, 143, 255])
     check("seq_and_xiao_time", first["seq"] == 0 and first["t0"] == 1795705800000 and first["dt_ms"] == 1000)
     sig = base64.b64decode(first["sig"])
     check("signature_base64", sig == bytes((i * 37 + 1) & 0xFF for i in range(71)), first["sig"])
     check("signature_72_bytes", len(base64.b64decode(one["devices"][0]["observations"][1]["sig"])) == 72)
+    check("simulated_flag", first["simulated"] is False
+          and one["devices"][0]["observations"][1]["simulated"] is True)
     two = json.loads(lines[1])
     check("unsigned_has_no_sig", "sig" not in two["devices"][1]["observations"][0])
     check("seq_full_range", two["devices"][1]["observations"][0]["seq"] == 4294967290)

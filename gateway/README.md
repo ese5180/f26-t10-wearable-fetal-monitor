@@ -25,7 +25,7 @@ Connects up to 4 XIAO wearables over Bluetooth and relays them to nRF Cloud
 | `src/net.c` | Wi-Fi connect; tells the uplink when the Internet is reachable |
 | `src/time_sync.c` | SNTP, and the Current Time Service the XIAOs read |
 | `src/metrics.c` | Gateway heartbeat metrics (`memfault_metrics_heartbeat_config.def`) |
-| `src/ble/central.c` | Scans for XIAOs (by the MDS UUID), connects, pairs, discovers services |
+| `src/ble/central.c` | Scans for XIAOs (by our fetal heart rate service UUID; other teams' devices share the MDS UUID), connects, pairs, discovers services |
 | `src/ble/link.h` | One Bluetooth connection and its GATT clients |
 | `src/ble/mds_client.c` | Reads a XIAO's serial/project key, receives its chunks, pauses/resumes its stream |
 | `src/ble/fhr_client.c` | The XIAO's fetal heart rate service: signed batches into `uplink/vitals.c`, acknowledgements back |

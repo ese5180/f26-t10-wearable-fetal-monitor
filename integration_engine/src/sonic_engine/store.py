@@ -38,6 +38,8 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
+from .registry import TYPES
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS batches (
     batch_id       TEXT PRIMARY KEY,
@@ -68,7 +70,8 @@ CREATE TABLE IF NOT EXISTS samples (
     forward       INTEGER NOT NULL,
     reading_key   TEXT,
     dt_ms         INTEGER,
-    trace_key     TEXT
+    trace_key     TEXT,
+    simulated     INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS traces (
     key           TEXT PRIMARY KEY,
@@ -77,6 +80,7 @@ CREATE TABLE IF NOT EXISTS traces (
     t0_ms         INTEGER NOT NULL,
     dt_ms         INTEGER NOT NULL,
     data          TEXT NOT NULL,
+    simulated     INTEGER NOT NULL DEFAULT 0,
     patient_id    TEXT NOT NULL,
     state         TEXT NOT NULL,
     attempts      INTEGER NOT NULL DEFAULT 0,
@@ -96,6 +100,7 @@ CREATE TABLE IF NOT EXISTS readings (
     t_ms          INTEGER NOT NULL,
     value         REAL NOT NULL,
     samples       INTEGER NOT NULL,
+    simulated     INTEGER NOT NULL DEFAULT 0,
     patient_id    TEXT,
     state         TEXT NOT NULL,
     attempts      INTEGER NOT NULL DEFAULT 0,
@@ -135,6 +140,7 @@ class Sample:
     value: float
     forward: bool
     dt_ms: int | None = None  # series interval; None for a single value
+    simulated: bool = False   # made up by the wearable's simulator, not measured
 
     @property
     def key(self) -> str:
@@ -152,6 +158,7 @@ class Reading:
     patient_id: str | None
     state: str
     attempts: int
+    simulated: bool = False
 
 
 @dataclass(frozen=True)
@@ -164,6 +171,7 @@ class Trace:
     values: tuple[float | None, ...]
     patient_id: str
     attempts: int
+    simulated: bool = False
 
 
 @dataclass(frozen=True)
@@ -184,6 +192,11 @@ class Store:
         if cols and "dt_ms" not in cols:
             conn.execute("ALTER TABLE samples ADD COLUMN dt_ms INTEGER")
             conn.execute("ALTER TABLE samples ADD COLUMN trace_key TEXT")
+        # ... and from before simulated readings were marked
+        for table in ("samples", "readings", "traces"):
+            cols = {r["name"] for r in conn.execute(f"PRAGMA table_info({table})")}
+            if cols and "simulated" not in cols:
+                conn.execute(f"ALTER TABLE {table} ADD COLUMN simulated INTEGER NOT NULL DEFAULT 0")
         conn.executescript(SCHEMA)
 
     def _conn(self) -> sqlite3.Connection:
@@ -241,10 +254,12 @@ class Store:
             )
             before = c.total_changes
             c.executemany(
-                "INSERT OR IGNORE INTO samples (key, device_serial, type, t_ms, value, forward, dt_ms)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?)",
+                "INSERT OR IGNORE INTO samples"
+                " (key, device_serial, type, t_ms, value, forward, dt_ms, simulated)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                 [
-                    (s.key, s.device_serial, s.type, s.t_ms, s.value, int(s.forward), s.dt_ms)
+                    (s.key, s.device_serial, s.type, s.t_ms, s.value, int(s.forward), s.dt_ms,
+                     int(s.simulated))
                     for s in samples
                 ],
             )
@@ -293,33 +308,49 @@ class Store:
         """Turn samples whose window has ended (plus grace) into readings.
 
         A sample arriving after its window's reading was made is attached to
-        that reading without changing it.
+        that reading without changing it. Simulated and measured samples never
+        share a reading: a window with both makes one of each. For a type whose 0 means "nothing
+        detected" (MeasurementType.zero_not_summarized) the 0s are left out of
+        the median, and a window of only 0s makes no reading.
         """
         with self._tx() as c:
             rows = c.execute(
-                "SELECT key, device_serial, type, t_ms, value FROM samples"
+                "SELECT key, device_serial, type, t_ms, value, simulated FROM samples"
                 " WHERE forward = 1 AND reading_key IS NULL"
             ).fetchall()
-            groups: dict[tuple[str, str, int], list[sqlite3.Row]] = defaultdict(list)
+            groups: dict[tuple[str, str, int, int], list[sqlite3.Row]] = defaultdict(list)
             for r in rows:
                 start = r["t_ms"] - r["t_ms"] % interval_ms if interval_ms > 0 else r["t_ms"]
                 if start + interval_ms + grace_ms <= now_ms:
-                    groups[(r["device_serial"], r["type"], start)].append(r)
+                    groups[(r["device_serial"], r["type"], start, r["simulated"])].append(r)
             made = 0
-            for (serial, type_name, start), group in groups.items():
-                key = f"{serial}/{type_name}/{start}"
+            for (serial, type_name, start, simulated), group in groups.items():
+                key = f"{serial}/{type_name}/{start}" + ("/simulated" if simulated else "")
+                mtype = TYPES.get(type_name)
+                summarized = group
+                if mtype is not None and mtype.zero_not_summarized:
+                    summarized = [r for r in group if r["value"] != 0]
+                if not summarized:
+                    # Nothing detected all window: no reading, but the samples
+                    # are done (a later non-zero sample still makes one)
+                    c.executemany(
+                        "UPDATE samples SET reading_key = ? WHERE key = ?",
+                        [(key, r["key"]) for r in group],
+                    )
+                    continue
                 patient = self._patient_at(c, serial, start)
                 cur = c.execute(
                     "INSERT OR IGNORE INTO readings"
-                    " (key, device_serial, type, t_ms, value, samples, patient_id, state)"
-                    " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                    " (key, device_serial, type, t_ms, value, samples, simulated, patient_id, state)"
+                    " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     (
                         key,
                         serial,
                         type_name,
                         start,
-                        statistics.median(r["value"] for r in group),
-                        len(group),
+                        statistics.median(r["value"] for r in summarized),
+                        len(summarized),
+                        simulated,
                         patient,
                         "pending" if patient else "held",
                     ),
@@ -337,13 +368,14 @@ class Store:
         """Turn untraced series samples of assigned devices into trace chunks.
 
         A chunk is consecutive slots of one device, type, interval and patient,
-        up to max_points long; a slot without a sample is None. Samples of a
+        all simulated or all measured, up to max_points long; a slot without a
+        sample is None. Samples of a
         device with no patient at their time stay untraced until it gets one.
         """
         made = 0
         with self._tx() as c:
             rows = c.execute(
-                "SELECT key, device_serial, type, t_ms, value, dt_ms FROM samples"
+                "SELECT key, device_serial, type, t_ms, value, dt_ms, simulated FROM samples"
                 " WHERE forward = 1 AND trace_key IS NULL AND dt_ms IS NOT NULL"
                 " ORDER BY device_serial, type, t_ms"
             ).fetchall()
@@ -372,10 +404,10 @@ class Store:
                 key = f'{chunk["serial"]}/{chunk["type"]}/trace/{chunk["t0"]}'
                 made += c.execute(
                     "INSERT OR IGNORE INTO traces"
-                    " (key, device_serial, type, t0_ms, dt_ms, data, patient_id, state)"
-                    " VALUES (?, ?, ?, ?, ?, ?, ?, 'pending')",
+                    " (key, device_serial, type, t0_ms, dt_ms, data, simulated, patient_id, state)"
+                    " VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending')",
                     (key, chunk["serial"], chunk["type"], chunk["t0"], chunk["dt"],
-                     json.dumps(values), chunk["patient"]),
+                     json.dumps(values), chunk["simulated"], chunk["patient"]),
                 ).rowcount
                 c.executemany(
                     "UPDATE samples SET trace_key = ? WHERE key = ?",
@@ -389,8 +421,9 @@ class Store:
                 slot = None
                 if (
                     chunk is not None
-                    and (chunk["serial"], chunk["type"], chunk["dt"], chunk["patient"])
-                    == (r["device_serial"], r["type"], r["dt_ms"], patient)
+                    and (chunk["serial"], chunk["type"], chunk["dt"], chunk["patient"],
+                         chunk["simulated"])
+                    == (r["device_serial"], r["type"], r["dt_ms"], patient, r["simulated"])
                     and (r["t_ms"] - chunk["t0"]) % r["dt_ms"] == 0
                 ):
                     slot = (r["t_ms"] - chunk["t0"]) // r["dt_ms"]
@@ -399,7 +432,8 @@ class Store:
                 if slot is None:
                     flush()
                     chunk = {"serial": r["device_serial"], "type": r["type"], "dt": r["dt_ms"],
-                             "patient": patient, "t0": r["t_ms"], "slots": {}, "keys": []}
+                             "patient": patient, "simulated": r["simulated"], "t0": r["t_ms"],
+                             "slots": {}, "keys": []}
                     slot = 0
                 chunk["slots"][slot] = r["value"]
                 chunk["keys"].append(r["key"])
@@ -408,7 +442,7 @@ class Store:
 
     def due_traces(self, now_ms: int, limit: int = 50) -> list[Trace]:
         rows = self._conn().execute(
-            "SELECT key, device_serial, type, t0_ms, dt_ms, data, patient_id, attempts"
+            "SELECT key, device_serial, type, t0_ms, dt_ms, data, patient_id, attempts, simulated"
             " FROM traces WHERE state = 'pending' AND next_try_ms <= ?"
             # Newest first: after a gap, the current heart rate reaches the
             # hospital before the backlog that fills the gap in
@@ -417,18 +451,19 @@ class Store:
         ).fetchall()
         return [
             Trace(r["key"], r["device_serial"], r["type"], r["t0_ms"], r["dt_ms"],
-                  tuple(json.loads(r["data"])), r["patient_id"], r["attempts"])
+                  tuple(json.loads(r["data"])), r["patient_id"], r["attempts"],
+                  bool(r["simulated"]))
             for r in rows
         ]
 
     def due_readings(self, now_ms: int, limit: int = 50) -> list[Reading]:
         rows = self._conn().execute(
-            "SELECT key, device_serial, type, t_ms, value, samples, patient_id, state, attempts"
-            " FROM readings WHERE state = 'pending' AND next_try_ms <= ?"
+            "SELECT key, device_serial, type, t_ms, value, samples, patient_id, state, attempts,"
+            " simulated FROM readings WHERE state = 'pending' AND next_try_ms <= ?"
             " ORDER BY t_ms DESC LIMIT ?",  # newest first, as for traces
             (now_ms, limit),
         ).fetchall()
-        return [Reading(**dict(r)) for r in rows]
+        return [Reading(**{**dict(r), "simulated": bool(r["simulated"])}) for r in rows]
 
     # Delivery state, for readings or traces
     _DELIVERED = ("readings", "traces")
@@ -593,9 +628,9 @@ class Store:
                 (serial,),
             ).fetchone()
             latest = {
-                r["type"]: {"t": r["t_ms"], "v": r["value"]}
+                r["type"]: {"t": r["t_ms"], "v": r["value"], "simulated": bool(r["simulated"])}
                 for r in c.execute(
-                    "SELECT type, t_ms, value FROM samples s WHERE device_serial = ?"
+                    "SELECT type, t_ms, value, simulated FROM samples s WHERE device_serial = ?"
                     " AND t_ms = (SELECT MAX(t_ms) FROM samples"
                     "             WHERE device_serial = s.device_serial AND type = s.type)",
                     (serial,),
