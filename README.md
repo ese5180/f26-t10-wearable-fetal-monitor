@@ -396,7 +396,7 @@ The intended firmware-update architecture incorporates several security mechanis
 
 The gateway and the XIAO both implement signed images, MCUboot and staged updates, signed with the same team key. On the XIAO, the test image is confirmed over SMP by the updating client (the gateway, or nRF Connect Device Manager), and MCUboot reverts it otherwise.
 
-#### Concept Refinement
+## Concept Refinement
 
 (3.8.1) Update your concept as needed in the following sections (if no changes, paste your prior work):
 
@@ -411,7 +411,7 @@ The gateway and the XIAO both implement signed images, MCUboot and staged update
 - Market scope. The two market reports used in the prior concept estimate the 2026 global market at $0.88 billion for wearable ultrasound patches and $2.31 billion for the broader wearable ultrasound devices category. These are different market definitions and give context for the overall opportunity. The initial serviceable segment is U.S. hospital and MFM programs that manage high-risk pregnancies. The launch model illustrates 25 buying accounts at 10 starter kits per account, or 250 kits. This is a bottom-up planning case. It does not represent customer commitments or a measured market share. [Wearable ultrasound patches market](https://www.thebusinessresearchcompany.com/report/wearable-ultrasound-patches-market-report) , [Wearable ultrasound devices market](https://www.fortunebusinessinsights.com/wearable-ultrasound-devices-market-115681)
 - Alternatives and differentiation. Philips Avalon and GE HealthCare Novii are established fetal-monitoring alternatives. Sonus Microsystems is an adjacent wearable-ultrasound developer. Sonic’s proposed differentiation is a Doppler workflow designed around high-risk fetal and placental surveillance, with a reusable reader and a replaceable patient-contact patch. Blood-flow and placental measurements remain objectives to validate. [Philips Avalon](https://www.usa.philips.com/healthcare/brand/fetal-monitors) , [GE HealthCare Novii](https://www.gehealthcare.com/en-us/products/maternal-infant-care/fetal-monitors/novii-wireless-patch-system) , [Sonus technology](https://www.sonusmicrosystems.com/technology)
 
-#### Stakeholders
+### Stakeholders
 
 We have had conversations with two stakeholders and will be hosting another conversation on Friday, November 20th. We have talked with Bob Prendergast and Mike Soltys, Clinical Architects at Penn Medicine, and Dr. Martine Kersaint, the Director of Clinical Engineering at Penn Medicine. On Friday, we will be talking with Ron Espiritu, Medical Device Integrator at Penn Medicine.
 
@@ -437,17 +437,17 @@ flowchart LR
 
 ### Security Requirements Specification
 
-### Overview
+#### Overview
 
 The device will use the MCU’s built-in security features to verify integrity of OTA software updates, as well as encrypt all BLE data sent to the gateway. The gateway will use authenticated encryption when forwarding data to AWS IoT.
 
-### Definitions, Abbreviations
+#### Definitions, Abbreviations
 
 MITM: Man-In-The-Middle
 
 OTA: Over The Air
 
-### Functionality
+#### Functionality
 
 SEC 01 – Data shall be protected against interception and tampering over the air. The connection between the wearable and the gateway must use secure pairing to prevent MITM attacks. The device must also encrypt the actual ultrasound data before transmitting it.
 
@@ -459,11 +459,11 @@ SEC 04 – The wearable should sign all packets so that the backend can verify t
 
 ### Hardware Requirements Specification
 
-### Overview
+#### Overview
 
 The hardware for this project will consist of an ultrasound sensor connected to an MCU capable of digital signal processing and BLE. This hardware will be powered by a rechargeable battery, emulating the functionality constraints of a wearable. The device will have a power LED and connection status LED. The wearable devices will be connected to a BLE gateway with internet connectivity.
 
-### Definitions, Abbreviations
+#### Definitions, Abbreviations
 
 BLE: Bluetooth Low Energy
 
@@ -471,33 +471,31 @@ Wearable: the “feels-like” prototype of the device attached to a patient tha
 
 SPI: Serial Peripheral Interface
 
-### Functionality
+#### Functionality
 
-HRS 01 – Wearable shall be based on an MCU with BLE 5.0 support, specifically the nRF7002DK.
+HRS 01 – Wearable shall be based on an MCU with BLE 5.0 support, specifically the XIAO nRF52840 Sense.
 
 HRS 02 – Wearable shall receive ultrasound data via a digital signal from the modified ultrasound doppler using a level shifter as needed.
 
 HRS 03 – Wearable shall be functional for at least 1 week as calculated by the average power draw of the device and capacity of battery.
 
-HRS 04 – Wearable shall have two indicator LEDs, the power LED and connection status LED.
+HRS 04 – Wearable shall indicate connection status (and power status by extension) using an LED.
 
-HRS 05 – Wearable shall indicate whether it is powered on by illuminating the power LED.
-
-HRS 06 – Wearable shall support a BLE range of 5m and should support up to 10m with line-of-sight.
+HRS 05 – Wearable shall support a BLE range of 5m and should support up to 10m with line-of-sight.
 
 ### Software Requirements Specification
 
-### Overview
+#### Overview
 
 The MCU will read in data from the ultrasound sensor and process this data into a lightweight format that can be forwarded on to the gateway over BLE. The BLE stack will use a custom GATT service to transmit the data at a regular frequency. Data collection and processing should be robust enough that a brief disconnection won’t result in data duplication. Wearables should be monitored in AWS IoT Core so that a web application can display this data to doctors and clinical engineers can perform troubleshooting and push software updates as needed.
 
-### Users
+#### Users
 
 * Patients will be using the actual wearable device while in the hospital
 * Doctors will monitor the device using the web app
 * Clinical engineers will use AWS IoT Core to troubleshoot issues with devices and push software updates
 
-### Definitions, Abbreviations
+#### Definitions, Abbreviations
 
 BLE: Bluetooth Low Energy
 
@@ -505,21 +503,21 @@ Wearable: the “feels-like” prototype of the device attached to a patient tha
 
 GATT: Generic Attribute Profile
 
-### Functionality
+#### Functionality
 
-SRS 01 – Wearable shall transmit fetal heart rate over BLE 5.0 to the gateway when connected with a frequency of at least 1-2Hz
+SRS 01 – Wearable shall read fetal heart rate at a frequency of at least 1-2 Hz and send this data over BLE 5.0 to the gateway at least every 10 seconds
 
 SRS 02 – Wearable shall implement a custom GATT service to transmit device information and health data to the gateway
 
-SRS 03 – Wearable shall indicate whether the device is connected to the gateway by solidly illuminating its status LED, blink the status LED if attempting to connect, or turn off the status LED if it failed to connect
+SRS 03 – Wearable shall indicate whether the device is connected to the gateway by solidly illuminating its status LED or blink the status LED if attempting to connect.
 
 SRS 04 – Wearable shall attempt to reconnect with the gateway as long as the BLE physical link layer continues to function on the device. The wearable should buffer sensor data for up to 1 hour of disconnection and send this data to the gateway immediately once back online.
 
 SRS 05 – The device should support roaming between multiple gateways, ensuring no data loss (or duplication) when moving between gateways
 
-SRS 06 – The gateway shall forward data when it receives it from connected wearables to AWS IoT Core
+SRS 06 – The gateway shall forward data when it receives it from connected wearables to the integration engine.
 
-SRS 07 – A web application will display detailed data sent from each wearable using an AWS backend
+SRS 07 – A web application will display detailed data sent from each wearable using a self-hosted backend.
 
 ### Power Budget
 
