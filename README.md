@@ -473,15 +473,17 @@ SPI: Serial Peripheral Interface
 
 #### Functionality
 
-HRS 01 – Wearable shall be based on an MCU with BLE 5.0 support, specifically the XIAO nRF52840 Sense.
+HRS 01 – Wearable shall use a XIAO nRF52840 Sense to connect to a gateway device over BLE 5.0.
 
-HRS 02 – Wearable shall receive ultrasound data via a digital signal from the modified ultrasound doppler using a level shifter as needed.
+HRS 02 – Wearable shall receive heart rate data over SPI from a modified ultrasound doppler.
 
 HRS 03 – Wearable shall be functional for at least 1 week as calculated by the average power draw of the device and capacity of battery.
 
 HRS 04 – Wearable shall indicate connection status (and power status by extension) using an LED.
 
 HRS 05 – Wearable shall support a BLE range of 5m and should support up to 10m with line-of-sight.
+
+HRS 06 - Gateways shall be nRF7002DK boards that transmit health data over Wi-Fi.
 
 ### Software Requirements Specification
 
@@ -499,25 +501,37 @@ The MCU will read in data from the ultrasound sensor and process this data into 
 
 BLE: Bluetooth Low Energy
 
-Wearable: the “feels-like” prototype of the device attached to a patient that includes the ultrasound sensor
+EHR: Electronic Health Record
+
+Wearable: the "works-like" prototype of the device attached to a patient that includes the ultrasound sensor
+
+Gateway: the "works-like" prototype of the wall-powered device near where the wearable is used
+
+Integration engine: middleware for aggregating and translating SonoNest JSON data into a format accepted by an EHR 
 
 GATT: Generic Attribute Profile
 
+HL7 FHIR: Health Level 7 Fast Healthcare Interoperability Resources
+
+LOINC: Logical Observation Identifiers Names and Codes
+
 #### Functionality
 
-SRS 01 – Wearable shall read fetal heart rate at a frequency of at least 1-2 Hz and send this data over BLE 5.0 to the gateway at least every 10 seconds
+SRS 01 – Wearable shall read fetal heart rate at a frequency of at least 1 Hz and send this data over BLE to the gateway at least every 10 seconds.
 
-SRS 02 – Wearable shall implement a custom GATT service to transmit device information and health data to the gateway
+SRS 02 – Wearable shall implement a custom GATT service to transmit device information and signed heart rate data to the gateway.
 
-SRS 03 – Wearable shall indicate whether the device is connected to the gateway by solidly illuminating its status LED or blink the status LED if attempting to connect.
+SRS 03 – Wearable shall indicate whether device is connected to gateway through a solid status LED or blink the status LED if attempting to connect.
 
-SRS 04 – Wearable shall attempt to reconnect with the gateway as long as the BLE physical link layer continues to function on the device. The wearable should buffer sensor data for up to 1 hour of disconnection and send this data to the gateway immediately once back online.
+SRS 04 – Wearable shall attempt to reconnect with a gateway as long as the BLE physical link layer continues to function on the device. The wearable should buffer sensor data for up to 3 hours and send this data to the gateway once back online.
 
-SRS 05 – The device should support roaming between multiple gateways, ensuring no data loss (or duplication) when moving between gateways
+SRS 05 – The device should support roaming between multiple gateways, ensuring no data loss when moving between gateways.
 
 SRS 06 – The gateway shall forward data when it receives it from connected wearables to the integration engine.
 
-SRS 07 – A web application will display detailed data sent from each wearable using a self-hosted backend.
+SRS 07 – An EHR on a remote host shall display live data sent from integration engine using the HL7 FHIR protocol.
+
+SRS 08 - Fetal heart rate data shall be sent to EHR with LOINC 55283-6 and /min units.
 
 ### Power Budget
 
