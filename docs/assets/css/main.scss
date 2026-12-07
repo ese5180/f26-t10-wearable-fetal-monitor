@@ -1,0 +1,193 @@
+---
+---
+
+@import "no-style-please";
+
+body {
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+
+code, pre {
+  font-family: monospace;
+}
+
+// The theme draws code as white-on-black; show it as plain text instead
+code {
+  color: inherit;
+  background: none;
+}
+
+// Hover definitions from the *[ABBR]: lines at the bottom of index.md
+abbr[title] {
+  text-decoration: underline dotted;
+  cursor: help;
+}
+
+// Theme caps the page at 640px; widen it so the requirement tables have room
+.w {
+  max-width: 960px;
+}
+
+// Accent colour: headings and links only (bold text stays black)
+:root {
+  --accent: #0f766e; // deep teal, 5.5:1 contrast on white
+}
+
+// The theme does dark mode by inverting the whole page, which would turn teal
+// into pink. Give it the pre-inverted colour so it displays as light teal (#5eead4).
+@media (prefers-color-scheme: dark) {
+  body[a="auto"] { --accent: #a1152b; }
+}
+body[a="dark"] { --accent: #a1152b; }
+
+h1, h2, h3, h4, h5, h6 {
+  color: var(--accent);
+}
+
+a {
+  color: var(--accent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
+}
+
+a:hover {
+  text-decoration-thickness: 2px;
+}
+
+// Table of contents: a list at the top on narrow screens, a sticky sidebar on wide ones.
+// toc.js adds .active to the link for the section on screen.
+.toc-title {
+  font-weight: bold;
+  margin-bottom: 0.5rem;
+}
+
+#markdown-toc {
+  list-style: none;
+  padding-left: 0;
+
+  a {
+    display: block;
+    padding: 0.2rem 0 0.2rem 0.75rem;
+    border-left: 2px solid transparent;
+    color: #555;
+    text-decoration: none;
+  }
+
+  a:hover {
+    color: var(--accent);
+  }
+
+  a.active {
+    color: var(--accent);
+    border-left-color: var(--accent);
+    font-weight: 600;
+  }
+}
+
+h1, h2, h3, h4, h5, h6 {
+  scroll-margin-top: 1.5rem;
+}
+
+@media (min-width: 1100px) {
+  .w {
+    max-width: 1200px;
+    display: grid;
+    grid-template-columns: 210px minmax(0, 1fr);
+    column-gap: 3rem;
+    align-items: start;
+  }
+
+  // position: sticky (not fixed) so it still works when the theme's dark mode puts a filter on <body>
+  .toc {
+    position: sticky;
+    top: 2rem;
+    max-height: calc(100vh - 4rem);
+    overflow-y: auto;
+    font-size: 0.9rem;
+  }
+}
+
+// Project title copy in the sidebar (added by toc.js). Hidden until the
+// page's own title scrolls out of view, then it slides in above "Contents".
+.toc-site-title {
+  display: none;
+}
+
+@media (min-width: 1100px) {
+  .toc-site-title {
+    display: block;
+    overflow: hidden;
+    max-height: 0;
+    opacity: 0;
+    margin: 0;
+    font-size: 1.2rem;
+    font-weight: bold;
+    line-height: 1.25;
+    color: var(--accent);
+    text-decoration: none;
+    transition: max-height 0.3s ease, opacity 0.3s ease, margin 0.3s ease;
+  }
+
+  .toc.show-title .toc-site-title {
+    max-height: 8rem;
+    opacity: 1;
+    margin-bottom: 1.25rem;
+  }
+}
+
+// The theme paints the heading you jump to (:target) yellow, which dark mode
+// inverts to blue. Turn that off.
+*:target {
+  background: none;
+}
+
+// No focus ring on mouse clicks; keyboard users still get one
+a:focus:not(:focus-visible) {
+  outline: none;
+}
+
+// Nested contents entries (### headings, e.g. under Retrospective)
+#markdown-toc ul {
+  list-style: none;
+  padding-left: 0.75rem;
+}
+
+// Links between the final report and the previous-milestones page
+.toc-link {
+  margin: 1rem 0;
+  font-size: 0.9rem;
+
+  a {
+    text-decoration: none;
+  }
+}
+
+// Mermaid diagrams (rendered by mermaid.js on the milestones page)
+.mermaid {
+  margin: 1.5rem 0;
+  text-align: center;
+
+  svg {
+    max-width: 100%;
+    height: auto;
+  }
+}
+
+// "View the source code on GitHub" button under the title
+.repo-link a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.45rem 0.9rem;
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  font-size: 0.95rem;
+  text-decoration: none;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.repo-link a:hover,
+.repo-link a:focus-visible {
+  background: var(--accent);
+  color: white;
+}

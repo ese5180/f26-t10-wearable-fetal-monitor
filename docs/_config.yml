@@ -1,0 +1,16 @@
+title: SonoNest
+description: A wearable fetal monitor with EHR integration over BLE.
+repository: ese5180/f26-t10-wearable-fetal-monitor
+
+remote_theme: riggraz/no-style-please
+
+plugins:
+  - jekyll-remote-theme
+
+exclude:
+  - Gemfile
+  - Gemfile.lock
+
+# Table of contents lists ## and ### headings only (skips the repeated #### Overview/Functionality)
+kramdown:
+  toc_levels: 2..3

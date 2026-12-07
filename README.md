@@ -101,9 +101,9 @@ We reached out to:
 
 ### System-Level Diagrams
 
-![1790555857793](readme_images/1790555857793.png)
+![1790555857793](docs/readme_images/1790555857793.png)
 
-![1790555870424](readme_images/1790555870424.png)
+![1790555870424](docs/readme_images/1790555870424.png)
 
 ### Security Requirements Specification
 
@@ -422,7 +422,7 @@ Notes:
 
 System-level Diagrams
 
-![1794852490047](readme_images/1794852490047.png)
+![1794852490047](docs/readme_images/1794852490047.png)
 
 ```mermaid
 flowchart LR
