@@ -1,6 +1,6 @@
 ---
 layout: default
-title: SonoNest - ESE5180 Sonic Squad (Group 10)
+title: SonoNest - ESE5180 Sonic Squad (Team 10)
 ---
 
 <nav class="toc" markdown="1">
@@ -22,19 +22,19 @@ title: SonoNest - ESE5180 Sonic Squad (Group 10)
 
 ## Overview
 
-* Description. We are creating an ultrasound wearable gateway that can be integrated into existing clinical technology ecosystems.
-* Product Function. We are creating an ultrasound wearable that continuously monitors fetal and placental status in high-risk pregnancy patients, transmitting data securely over BLE to a gateway and then to the cloud for clinician review. The device uses a modified ultrasound doppler sensor connected to a low-power microcontroller (XIAO nRF52840), allowing it to run for at least 8 hours while worn like a patch. This enables continuous, non-invasive fetal monitoring that can increase ultrasound accessibility for patients while in the hospital.
-* Target Market & Demographics
-    - Patients and clinical users. Patients with high-risk pregnancies would wear the device. MFM physicians, OB/GYNs, nurses and sonographers would review the measurements or support placement and monitoring.
-    - Buyer and rollout. Hospitals, health systems and MFM clinics are the initial B2B buyers. The proposed rollout starts with hospital-supervised deployment and expands to supervised outpatient and eventually home monitoring as evidence and workflow readiness allow. The launch model assumes direct institutional sales and no reimbursement revenue.
-    - Market scope. The two market reports used in the prior concept estimate the 2026 global market at $0.88 billion for wearable ultrasound patches and $2.31 billion for the broader wearable ultrasound devices category. These are different market definitions and give context for the overall opportunity. The initial serviceable segment is U.S. hospital and MFM programs that manage high-risk pregnancies. The launch model illustrates 25 buying accounts at 10 starter kits per account, or 250 kits. This is a bottom-up planning case. It does not represent customer commitments or a measured market share. Sources: [Wearable ultrasound patches market](https://www.thebusinessresearchcompany.com/report/wearable-ultrasound-patches-market-report) , [Wearable ultrasound devices market](https://www.fortunebusinessinsights.com/wearable-ultrasound-devices-market-115681)
+* **Description.** We are creating an ultrasound wearable and gateway that can be integrated into existing clinical technology ecosystems.
+* **Product Function.** We are creating an ultrasound wearable that continuously monitors fetal and placental status in high-risk pregnancy patients, transmitting data securely over BLE to a gateway and then to the cloud for clinician review. The device uses a modified ultrasound doppler sensor connected to a low-power microcontroller (XIAO nRF52840), allowing it to run for at least 8 hours while worn like a patch. This enables continuous, non-invasive fetal monitoring that can increase ultrasound accessibility for patients while in the hospital.
+* **Target Market & Demographics**
+    - **Patients and clinical users.** Patients with high-risk pregnancies would wear the device. MFM physicians, OB/GYNs, nurses and sonographers would review the measurements or support placement and monitoring.
+    - **Buyer and rollout.** Hospitals, health systems and MFM clinics are the initial B2B buyers. The proposed rollout starts with hospital-supervised deployment and expands to supervised outpatient and eventually home monitoring as evidence and workflow readiness allow. The launch model assumes direct institutional sales and no reimbursement revenue.
+    - **Market scope.** The two market reports used in the prior concept estimate the 2026 global market at $0.88 billion for wearable ultrasound patches and $2.31 billion for the broader wearable ultrasound devices category. These are different market definitions and give context for the overall opportunity. The initial serviceable segment is U.S. hospital and MFM programs that manage high-risk pregnancies. The launch model illustrates 25 buying accounts at 10 starter kits per account, or 250 kits. This is a bottom-up planning case. It does not represent customer commitments or a measured market share. Sources: [Wearable ultrasound patches market](https://www.thebusinessresearchcompany.com/report/wearable-ultrasound-patches-market-report) , [Wearable ultrasound devices market](https://www.fortunebusinessinsights.com/wearable-ultrasound-devices-market-115681)
     - Alternatives and differentiation. Philips Avalon and GE HealthCare Novii are established fetal-monitoring alternatives. Sonus Microsystems is an adjacent wearable-ultrasound developer. Sonic’s proposed differentiation is a Doppler workflow designed around high-risk fetal and placental surveillance, with a reusable reader and a replaceable patient-contact patch. Blood-flow and placental measurements remain objectives to validate. [Philips Avalon](https://www.usa.philips.com/healthcare/brand/fetal-monitors) , [GE HealthCare Novii](https://www.gehealthcare.com/en-us/products/maternal-infant-care/fetal-monitors/novii-wireless-patch-system) , [Sonus technology](https://www.sonusmicrosystems.com/technology)
 
 ## Team
 
 * Harita Trivedi ([GitHub](https://github.com/haritant))
 * Cameron Shaw ([GitHub](https://github.com/Camshaft54))
-* Praise Ndlovu
+* Praise Ndlovu ([Github)(https://github.com/pbn107))
 * Anjali Jathavedam ([GitHub](https://github.com/apjath))
 
 ## Stakeholders
@@ -110,11 +110,11 @@ Actual power consumption data for the MCU/BLE radio was less than **3 mA** on av
 
 ## Hardware BOM
 
-The estimated hardware cost is **$90 per unit** at a volume of 1,000 units. The itemized bill of materials is in the [project workbook](https://docs.google.com/spreadsheets/d/13fedbf2ffC4893KCvCf_ftOv6oxHLuI6/edit?usp=sharing&ouid=111697903646048094775&rtpof=true&sd=true).
+The estimated hardware cost is **$90 per wearable** at a volume of 1,000 units. The estimated hardware cost of the gateway and packaging at the same volume is $85. The itemized bill of materials is in the [project workbook](https://docs.google.com/spreadsheets/d/13fedbf2ffC4893KCvCf_ftOv6oxHLuI6/edit?usp=sharing&ouid=111697903646048094775&rtpof=true&sd=true).
 
 ## Software BOM
 
-Software operating costs are estimated at just under **$50,000 per year**. The itemized costs are in the [project workbook](https://docs.google.com/spreadsheets/d/13fedbf2ffC4893KCvCf_ftOv6oxHLuI6/edit?usp=sharing&ouid=111697903646048094775&rtpof=true&sd=true).
+Software operating costs are estimated at just under **$10,000 per year**. The itemized costs are in the [project workbook](https://docs.google.com/spreadsheets/d/13fedbf2ffC4893KCvCf_ftOv6oxHLuI6/edit?usp=sharing&ouid=111697903646048094775&rtpof=true&sd=true).
 
 ## Financial Model
 
@@ -123,10 +123,10 @@ The proposed pricing strategy is direct institutional sales. The upfront hardwar
 | Offer                                                                |                       Proposed sale price |
 | -------------------------------------------------------------------- | ----------------------------------------: |
 | Starter kit with two reusable wearables, one gateway and one 10-pack |                  **$1,995 per kit** |
-| Hosted monitoring subscription                                       | **$149 per deployed kit per month** |
-| Replacement adhesive and couplant pack                               |                 **$60 per 10-pack** |
+| Hosted monitoring subscription                                       | **$225 per gateway per month** |
+| Replacement adhesive and couplant pack                               |                 **$50 per 10-pack** |
 
-The illustrative launch year assumes **250 starter kits**, **80% subscription attachment**, **six average active months**, and **two 10-packs per active kit per month**, after crediting the starter pack against replacement demand. The workbook projects **$838,560 in revenue** and a **$31,616 modeled operating result** after recurring software costs and the budgeted program costs. The modeled operating margin is **3.8%** and break-even is **235 kits** at the same mix, prices and unit costs. Prices require customer validation. The result excludes taxes, full clinical studies, regulatory clearance and working-capital cash flow. The full model is in the [project workbook](https://docs.google.com/spreadsheets/d/13fedbf2ffC4893KCvCf_ftOv6oxHLuI6/edit?usp=sharing&ouid=111697903646048094775&rtpof=true&sd=true).
+The illustrative launch year assumes **250 starter kits**, **80% subscription attachment**, **six average active months**, and **two 10-packs per active kit per month**, after crediting the starter pack against replacement demand. The workbook projects **$673,750 in revenue** and a **$30,010 modeled operating result** after recurring software costs and the budgeted program costs. The modeled operating margin is **4.5%** and break-even is **235 kits** at the same mix, prices and unit costs. Prices require customer validation. The result excludes taxes, full clinical studies, regulatory clearance and working-capital cash flow. The full model is in the [project workbook](https://docs.google.com/spreadsheets/d/13fedbf2ffC4893KCvCf_ftOv6oxHLuI6/edit?usp=sharing&ouid=111697903646048094775&rtpof=true&sd=true).
 
 ## Retrospective
 
@@ -134,25 +134,43 @@ The illustrative launch year assumes **250 starter kits**, **80% subscription at
 
 <!-- 3.13.2: What parts of the project would you consider a success? Why? -->
 
+The project was successful in many ways. An initial concern was that we would not be able to draw the real data from our doppler due to obscure parts on their PCB. We used the logic analyzer on various parts of the board to no avail, until realizing the sampling rate was not high enough. In the end, we were able to tap into their SPI interface to get the real heart rate data through the doppler and to our EHR.
+
+We also had success on the firmware end. We were able to implement many features, such as gateway hopping, data storage for 3 hours in case of disconnection, and hosting up to 4 wearables on one gateway. All of this was done securely with the setting of a hospital, patients, and medical data privacy in mind. 
+
 ### What Didn't Go Well
 
 <!-- 3.13.3: What parts of the project didn't go well? Why? -->
+
+While we were able to extract data from the doppler, it ended up being very noisy and jumping between extreme values. We chose not to smooth or filter this data as to not tamper with what would be true medical data. 
 
 ### What We Would Do Differently
 
 <!-- 3.13.4: Given finite time and money, how would you change your development approach? -->
 
+We would invest in higher quality doppler sensors that can also match the form factor of the rest of the patch. We would also invest in a custom board to ensure reliability of the patches and clean up the hardware. We could additionally determine if there are other sensors that would make sense to incorporate into the patch design. 
+
 ### Design Changes
 
 <!-- 3.13.5: Would you change the system design? E.g. wireless protocol choice, other sensors/actuators, what the target market wanted -->
+
+Through our stakeholder interviews, we heard a preference for WiFi over BLE as the wireless protocol due to increased compatibility with their current technology system. We chose to go with BLE due to availability and small form factor of the XIAO board. In a future iteration of this product, we would source a board with WiFi capability. 
 
 ## AI Disclosure
 
 <!-- 3.13.9: How did you leverage AI throughout this project? -->
 
+We used AI (Claude, ChatGPT) throughout firmware development and testing. We used AI-generated code alongside our own code in our codebase. AI also assisted with the financial modeling.
+
 ## Acknowledgements
 
 <!-- Also cite external libraries here: the manual requires them to be cited on the final website -->
+
+We extend enormous gratitude to Bill at Siemens Healthineers for his guidance throughout the project in component selection, data collection, and demonstration.
+
+We thank our Professor Nick for his mentorship and pushing us to explore this idea. 
+
+We thank our TAs Krishna and Abhilash for a multitude of ideas to bolster this project.
 
 </div>
 
