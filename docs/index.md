@@ -12,6 +12,8 @@ title: SonoNest - ESE5180 Sonic Squad (Team 10)
 
 <p class="toc-link"><a href="milestones.html">Previous milestones →</a></p>
 
+<p class="toc-link"><a href="validation.html">Requirement validation →</a></p>
+
 </nav>
 
 <div class="report" markdown="1">
@@ -70,12 +72,12 @@ The hardware for this project will consist of an ultrasound sensor connected to 
 
 | ID | Requirement | Status |
 | -- | ----------- | ------ |
-| HRS 01 | Wearable shall use a XIAO nRF52840 Sense to connect to a gateway device over BLE 5.0. | |
-| HRS 02 | Wearable shall receive heart rate data over SPI from a modified ultrasound doppler. | |
-| HRS 03 | Wearable shall be functional for at least 1 week as calculated by the average power draw of the device and capacity of battery. | |
-| HRS 04 | Wearable shall indicate connection status (and power status by extension) using an LED. | |
-| HRS 05 | Wearable shall support a BLE range of 5m and should support up to 10m with line-of-sight. | |
-| HRS 06 | Gateways shall be nRF7002DK boards that transmit health data over Wi-Fi. | |
+| HRS 01 | Wearable shall use a XIAO nRF52840 Sense to connect to a gateway device over BLE 5.0. | Completed |
+| HRS 02 | Wearable shall receive heart rate data over SPI from a modified ultrasound doppler. | [Validated](validation.html#hrs-02) |
+| HRS 03 | Wearable shall be functional for at least 1 week as calculated by the average power draw of the device and capacity of battery. | [Validated](validation.html#hrs-03) |
+| HRS 04 | Wearable shall indicate connection status (and power status by extension) using an LED. | Completed |
+| HRS 05 | Wearable shall support a BLE range of 5m and should support up to 10m with line-of-sight. | [Validated](validation.html#hrs-05) |
+| HRS 06 | Gateways shall be nRF7002DK boards that transmit health data over Wi-Fi. | Completed |
 
 ## Software Requirements Specification
 
@@ -93,14 +95,14 @@ The MCU will read in data from the ultrasound sensor and process this data into 
 
 | ID | Requirement | Status |
 | -- | ----------- | ------ |
-| SRS 01 | Wearable shall read fetal heart rate at a frequency of at least 1 Hz and send this data over BLE to the gateway at least every 10 seconds. | |
-| SRS 02 | Wearable shall implement a custom GATT service to transmit device information and signed heart rate data to the gateway. | |
-| SRS 03 | Wearable shall indicate whether device is connected to gateway through a solid status LED or blink the status LED if attempting to connect. | |
-| SRS 04 | Wearable shall attempt to reconnect with a gateway as long as the BLE physical link layer continues to function on the device. The wearable should buffer sensor data for up to 3 hours and send this data to the gateway once back online. | |
-| SRS 05 | The device should support roaming between multiple gateways, ensuring no data loss when moving between gateways. | |
-| SRS 06 | The gateway shall forward data when it receives it from connected wearables to the integration engine. | |
-| SRS 07 | An EHR on a remote host shall display live data sent from integration engine using the HL7 FHIR protocol. | |
-| SRS 08 | Fetal heart rate data shall be sent to EHR with LOINC 55283-6 and /min units. | |
+| SRS 01 | Wearable shall read fetal heart rate at a frequency of at least 1 Hz and send this data over BLE to the gateway at least every 10 seconds. | Completed |
+| SRS 02 | Wearable shall implement a custom GATT service to transmit device information and signed heart rate data to the gateway. | Completed |
+| SRS 03 | Wearable shall indicate whether device is connected to gateway through a solid status LED or blink the status LED if attempting to connect. | [Validated](validation.html#srs-03) |
+| SRS 04 | Wearable shall attempt to reconnect with a gateway as long as the BLE physical link layer continues to function on the device. The wearable should buffer sensor data for up to 3 hours and send this data to the gateway once back online. | [Validated](validation.html#srs-04) |
+| SRS 05 | The device should support roaming between multiple gateways, ensuring no data loss when moving between gateways. | [Validated](validation.html#srs-05) |
+| SRS 06 | The gateway shall forward data when it receives it from connected wearables to the integration engine. | Completed |
+| SRS 07 | An EHR on a remote host shall display live data sent from integration engine using the HL7 FHIR protocol. | Completed |
+| SRS 08 | Fetal heart rate data shall be sent to EHR with LOINC 55283-6 and /min units. | Completed |
 
 ## Power Budget
 
@@ -148,19 +150,19 @@ While we were able to extract data from the doppler, it ended up being very nois
 
 <!-- 3.13.4: Given finite time and money, how would you change your development approach? -->
 
-We would invest in higher quality doppler sensors that can also match the form factor of the rest of the patch. We would also invest in a custom board to ensure reliability of the patches and clean up the hardware. We could additionally determine if there are other sensors that would make sense to incorporate into the patch design. 
+We would invest in higher quality doppler sensors that can also match the form factor of the rest of the patch. We would also invest in a custom board to ensure reliability of the patches and clean up the hardware. We could additionally determine if there are other sensors that would make sense to incorporate into the patch design.
 
 ### Design Changes
 
 <!-- 3.13.5: Would you change the system design? E.g. wireless protocol choice, other sensors/actuators, what the target market wanted -->
 
-Through our stakeholder interviews, we heard a preference for WiFi over BLE as the wireless protocol due to increased compatibility with their current technology system. We chose to go with BLE due to availability and small form factor of the XIAO board. In a future iteration of this product, we would source a board with WiFi capability. 
+Through our stakeholder interviews, we heard a preference for WiFi over BLE as the wireless protocol due to increased compatibility with their current technology system. We chose to go with BLE due to availability and small form factor of the XIAO board. In a future iteration of this product, we would source a board with WiFi capability in hospitals. BLE may still be useful for this kind of device in the home, but we would spend more time on increasing the range of the connection, such as by using Coded PHY.
 
 ## AI Disclosure
 
 <!-- 3.13.9: How did you leverage AI throughout this project? -->
 
-We used AI (Claude, ChatGPT) throughout firmware development and testing. We used AI-generated code alongside our own code in our codebase. AI also assisted with the financial modeling.
+We used AI (Claude, ChatGPT) throughout firmware development and testing. We used AI-generated code alongside our own code in our firmware. AI also assisted with the financial modeling. 
 
 ## Acknowledgements
 

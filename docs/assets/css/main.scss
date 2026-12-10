@@ -28,13 +28,13 @@ abbr[title] {
   max-width: 960px;
 }
 
-// Accent colour: headings and links only (bold text stays black)
+// Accent color: headings and links only (bold text stays black)
 :root {
   --accent: #0f766e; // deep teal, 5.5:1 contrast on white
 }
 
 // The theme does dark mode by inverting the whole page, which would turn teal
-// into pink. Give it the pre-inverted colour so it displays as light teal (#5eead4).
+// into pink. Give it the pre-inverted color so it displays as light teal (#5eead4).
 @media (prefers-color-scheme: dark) {
   body[a="auto"] { --accent: #a1152b; }
 }
@@ -190,4 +190,142 @@ a:focus:not(:focus-visible) {
 .repo-link a:focus-visible {
   background: var(--accent);
   color: white;
+}
+
+// Static SVG line charts (validation page). Hover behavior in line-chart.js.
+.line-chart {
+  position: relative;
+  margin: 1.5rem 0;
+
+  svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    overflow: visible;
+  }
+
+  .tick,
+  .end-label {
+    font-size: 12px;
+    fill: #555;
+  }
+
+  .axis-title {
+    font-size: 12px;
+    fill: #333;
+  }
+
+  .end-label {
+    fill: #111;
+    font-weight: 600;
+  }
+
+  // var(--accent) so dark mode gets the pre-inverted teal like the rest of the page
+  .series {
+    stroke: var(--accent);
+  }
+
+  .point {
+    fill: var(--accent);
+    transition: r 0.1s ease;
+  }
+
+  .point.active {
+    r: 6;
+  }
+
+  .hit {
+    cursor: crosshair;
+  }
+}
+
+.chart-tooltip {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  padding: 0.3rem 0.55rem;
+  border: 1px solid #ddd;
+  border-radius: 4px;
+  background: white;
+  color: #111;
+  font-size: 0.8rem;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12);
+}
+
+.line-chart figcaption {
+  margin-bottom: 0.5rem;
+  font-weight: 600;
+  text-align: center;
+}
+
+// Photo beside a chart (validation page): side by side on wide screens, stacked on narrow
+.figure-row {
+  display: grid;
+  gap: 1.5rem;
+  align-items: center;
+  margin: 1.5rem 0;
+
+  p,
+  figure {
+    margin: 0;
+  }
+
+  img {
+    display: block; // no inline-image gap underneath, so bottom edges line up exactly
+    width: 100%;
+    max-height: 420px;
+    object-fit: contain;
+    border-radius: 4px;
+  }
+}
+
+@media (min-width: 700px) {
+  .figure-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2.2fr);
+  }
+}
+
+// Video clips (validation page). Portrait clips are capped in height so they don't fill the screen.
+video.clip {
+  display: block;
+  max-width: 100%;
+  max-height: 70vh;
+  margin: 1.5rem auto;
+  border-radius: 4px;
+  background: black;
+}
+
+// The theme's dark mode inverts the page and un-inverts images and iframes, but not video
+@media (prefers-color-scheme: dark) {
+  body[a="auto"] video { filter: invert(1); }
+}
+body[a="dark"] video { filter: invert(1); }
+
+// Two images side by side, scaled to the same height (e.g. paired screenshots).
+// figure-row.js sets each item's flex-grow to its image's aspect ratio, so the widths
+// split in proportion and the heights come out equal. Without JS they split 50/50.
+@media (min-width: 700px) {
+  .figure-row.pair {
+    display: flex;
+    align-items: flex-start;
+
+    > * {
+      flex: 1 1 0;
+      min-width: 0;
+    }
+
+    img {
+      height: auto;
+      max-height: none;
+    }
+  }
+}
+
+// One image at the same width as an image in a .pair row, centered
+@media (min-width: 700px) {
+  .figure-row.single {
+    grid-template-columns: minmax(0, calc((100% - 1.5rem) / 2));
+    justify-content: center;
+  }
 }

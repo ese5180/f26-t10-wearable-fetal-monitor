@@ -20,5 +20,8 @@ peripheral_hr/private.conf
 __pycache__/
 *.pyc
 
+# Filmcraft project files
+*.fcproj
+
 IoT Venture Manual F26 \[Public\].pdf
 README.pdf
